@@ -1,26 +1,128 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * Sistema visual de Konpify: negro, rojo y blanco.
+ * Estructura del admin de referencia (barra lateral oscura, contenido claro
+ * en tarjetas), con la paleta propia. Contrastes medidos en
+ * scripts/marca/contraste.py (todos los pares de texto >= 4,5:1).
+ */
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-jetbrains);
+  --font-heading: var(--font-inter);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-rojo-suave: var(--rojo-suave);
+  --color-rojo-texto: var(--rojo-texto);
+  --color-tinta: var(--tinta);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+:root {
+  /* Base */
+  --tinta: #111111;
+  --background: #f4f4f3; /* fondo del área de contenido */
+  --foreground: #111111;
+  --card: #ffffff;
+  --card-foreground: #111111;
+  --popover: #ffffff;
+  --popover-foreground: #111111;
+
+  /* Rojo de marca: acción primaria, foco y estado activo */
+  --primary: #de2a2a; /* blanco encima: 4,7:1 */
+  --primary-hover: #c21f1f;
+  --primary-foreground: #ffffff;
+  --rojo-suave: #fdecec; /* fondo de avisos y estados que piden atención */
+  --rojo-texto: #b41e1e; /* texto rojo sobre blanco o rojo suave */
+
+  /* Neutros */
+  --secondary: #efefed;
+  --secondary-foreground: #111111;
+  --muted: #efefed;
+  --muted-foreground: #5c5c59;
+  --accent: #efefed;
+  --accent-foreground: #111111;
+  --border: #e3e3e0;
+  --input: #d4d4d0;
+  --ring: #de2a2a;
+
+  /* Destructivo: el mismo rojo, más oscuro, y siempre tras confirmación */
+  --destructive: #b41e1e;
+
+  --chart-1: #de2a2a;
+  --chart-2: #111111;
+  --chart-3: #8a8a86;
+  --chart-4: #f08a8a;
+  --chart-5: #c8c8c4;
+
+  --radius: 0.625rem;
+
+  /* Barra lateral y barra superior: negro */
+  --sidebar: #0d0d0d;
+  --sidebar-foreground: #d6d6d3;
+  --sidebar-muted: #8f8f8b;
+  --sidebar-primary: #de2a2a;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #1f1f1f;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #262626;
+  --sidebar-ring: #de2a2a;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
   }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  html {
+    @apply font-sans;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply bg-sidebar text-foreground;
+    font-feature-settings: "cv11", "ss01";
+  }
+  /* Cifras alineadas en tablas, importes y métricas */
+  .cifras {
+    font-variant-numeric: tabular-nums;
+  }
 }

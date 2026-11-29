@@ -39,3 +39,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# build de comprobación (no pisa el .next del servidor de desarrollo)
+/.next-build/
+
+# Plantilla de variables (sí se sube)
+!.env.example
+
+# Postgres local de desarrollo (PGlite)
+/.pglite/

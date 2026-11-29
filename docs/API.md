@@ -1,0 +1,132 @@
+# API pública de Konpify (v1)
+
+Para tiendas hechas con código que leen el catálogo de Konpify. Ejemplo completo: `~/Proyectos-locales/konpify-tienda-ejemplo`.
+
+## Autenticación
+
+- Cabecera `Authorization: Bearer <clave>` (o `X-Konpify-Key: <clave>`).
+- **Clave de lectura** (`kp_read_…`): catálogo publicado y metaobjetos. Se crea en **Configuración › Claves de API**. Guárdala en una variable de entorno (`KONPIFY_CLAVE_LECTURA`), nunca en el código.
+- **Clave de servidor** (`kp_srv_…`): checkouts y pedidos (bloque 6). Solo en el servidor de la tienda.
+- Konpify guarda solo el SHA-256 de la clave. Si se pierde, se revoca y se crea otra.
+- Límite: 600 peticiones por minuto y clave (en memoria por instancia; en producción con varias instancias hará falta un almacén compartido).
+
+Errores: `{ "error": { "codigo": "...", "mensaje": "..." } }` con 400, 401 (`clave_requerida`, `clave_no_valida`), 403 (`sin_permiso`), 404 (`no_encontrado`), 429 o 500.
+
+## Qué ve la API (lo decide la base de datos, no el código)
+
+Cada petición consulta con el rol `anon` y la tienda de la clave en los claims; las políticas RLS `*_api` solo dejan ver:
+
+- productos **activos** (y los **ocultos**, solo pidiéndolos por handle);
+- variantes sin el coste por artículo;
+- colecciones publicadas;
+- metacampos y metaobjetos cuya definición tiene «Acceso desde la tienda»;
+- entradas de metaobjeto **activas**.
+
+Probado en `tests/db/api-publica.test.mts`.
+
+## Caché
+
+Cada respuesta lleva `ETag`. Con `If-None-Match` devuelve **304** sin cuerpo. `Cache-Control: private, no-cache`: la respuesta depende de la clave y no se guarda en cachés compartidas. La tienda cachea en su servidor y se refresca con los webhooks.
+
+## Endpoints (`/api/storefront/v1`)
+
+| Método y ruta | Devuelve |
+|---|---|
+| `GET /shop` | `{ shop: { name, slug, currency, locale, timezone, taxes_included } }` |
+| `GET /products` | `{ products: Producto[], page_info: { has_next_page, next_cursor } }`. Filtros: `collection` (handle), `tag`, `vendor`, `type`, `q`; `limit` (1-100, 24 por defecto); `cursor` |
+| `GET /products/{handle}` | `{ product: Producto }` |
+| `GET /collections` | `{ collections: [{ id, handle, title, description_html, image, seo, products_count, metafields }] }` |
+| `GET /collections/{handle}` | `{ collection, products: Producto[], page_info: { page, per_page, total, has_next_page } }` en el orden elegido en el panel; `limit`, `page` |
+| `GET /metaobjects/{type}` | `{ type, name, entries: [{ handle, display_name, updated_at, fields }] }` |
+| `GET /metaobjects/{type}/{handle}` | `{ type, name, entry }` |
+| `POST /events` | Analítica de sesiones (ver abajo). `202 { estado: "registrado" }` o `409 { estado: "sesion_expirada" }` |
+
+### `POST /events` (analítica de sesiones)
+
+Con la clave de lectura (alcance `events:write`). **Llámalo solo si el visitante ha aceptado la medición**: la responsabilidad del aviso de cookies es de la tienda. Konpify no guarda la IP ni un identificador de visitante.
+
+```json
+{
+  "consent": true,
+  "session_id": "uuid v4 aleatorio",
+  "type": "page_view | product_viewed | cart_updated | cart_viewed | checkout_started",
+  "path": "/productos/camiseta",
+  "referrer": "https://www.instagram.com/…",
+  "utm": { "source": "ig", "medium": "social", "campaign": "verano" },
+  "device": "mobile | tablet | desktop | other",
+  "cart_items": 2
+}
+```
+
+| `type` | Cuándo | Efecto |
+|---|---|---|
+| `page_view` | Cada página vista | +1 página |
+| `product_viewed` | En la ficha de un producto (en lugar de `page_view`) | +1 página y +1 vista de producto |
+| `cart_updated` | Al cambiar el carrito. **Obligatorio `cart_items`** (artículos que quedan, 0 si se vacía) | Cuenta como carrito activo si hay artículos |
+| `cart_viewed` | Al abrir el carrito | Llegó al carrito |
+| `checkout_started` | Al entrar en el pago | Cuenta como «En el pago» |
+
+- `session_id` lo genera la tienda (`crypto.randomUUID()`), lo guarda en `sessionStorage` y lo **rota tras 30 minutos sin actividad**. Si Konpify responde `409`, genera otro y reenvía.
+- De `path` se descarta la consulta y el fragmento; de `referrer` solo se guarda el dominio; de `utm`, solo `source`, `medium` y `campaign`.
+- Con el primer evento, Konpify clasifica la **fuente** (directo, buscador, redes, email, referente, de pago; las UTM mandan sobre el referente) y el **tipo de página de destino** (inicio, producto, colección, búsqueda, carrito, página). Visitar la tienda desde su propio dominio cuenta como directo.
+- **Ubicación aproximada**: país, región, ciudad y coordenadas redondeadas a 1 decimal (~10 km), leídas de las cabeceras de geolocalización del alojamiento de Konpify en esa petición. La IP no se lee ni se guarda. Por eso la ubicación solo es la del visitante si el navegador llama a Konpify directamente; si la tienda reenvía los eventos desde su servidor (como la tienda de ejemplo), sale la del servidor o «Desconocida».
+- Sin `consent: true` responde `422` y no guarda nada. Cuerpo máximo: 4 KB, `Content-Type: application/json`.
+- El checkout de Stripe (bloque 6) enlazará la sesión con su pedido para la tasa de conversión.
+- Las sesiones se purgan a los 14 meses (`privado.purgar_sesiones()`, pendiente de programar al desplegar).
+
+### Producto
+
+```json
+{
+  "id": "uuid", "handle": "camiseta-basica", "title": "…", "description_html": "<p>…</p>",
+  "vendor": "…", "product_type": "…", "tags": ["…"], "seo": { "title": "…", "description": null },
+  "available": true,
+  "price_range": { "min": { "amount": "19.99", "currency_code": "EUR" }, "max": { … } },
+  "options": [{ "name": "Talla", "values": ["S", "M"] }],
+  "variants": [{
+    "id": "uuid", "title": "S", "sku": null, "barcode": null,
+    "price": { "amount": "19.99", "currency_code": "EUR" }, "compare_at_price": { … } | null,
+    "available": true, "quantity_available": 7,
+    "requires_shipping": true, "taxable": true, "weight_grams": 0,
+    "selected_options": [{ "name": "Talla", "value": "S" }], "image_id": null, "metafields": {}
+  }],
+  "images": [{ "id": "uuid", "url": "https://…", "alt": "…" }],
+  "collections": [{ "handle": "verano", "title": "Verano" }],
+  "metafields": { "custom": { "material": { "type": "single_line_text_field", "name": "Material", "value": "Algodón" } } }
+}
+```
+
+- Importes como texto con dos decimales (`"19.99"`): nunca coma flotante.
+- `quantity_available` es `null` si el producto no hace seguimiento de inventario.
+
+### Metacampos
+
+`metafields.<namespace>.<key> = { type, name, value }`, con `value` **ya interpretado**:
+
+| Tipo | `value` |
+|---|---|
+| Texto, fecha, color, URL, archivo | texto |
+| `number_integer`, `number_decimal` | número |
+| `boolean` | `true` / `false` |
+| `money` | `{ amount, currency_code }` |
+| `rating` | `{ value, scale_min, scale_max }` |
+| `json` | el objeto |
+| `product_reference` | `{ handle, title, price_from }` |
+| `collection_reference` | `{ handle, title }` |
+| `variant_reference` | `{ id, title, product_handle }` |
+| `metaobject_reference` | `{ type, handle, display_name }` |
+| `list.*` | lista de lo anterior |
+
+Una referencia a algo no publicado o borrado llega como `null` (o se omite de la lista). Con `type` y `name`, un componente genérico puede pintar cualquier campo nuevo sin tocar código (ver `src/components/metacampos.tsx` de la tienda de ejemplo).
+
+## Webhooks de salida
+
+Se configuran en **Configuración › Webhooks**: URL y temas. El secreto de firma (`kp_whsec_…`) se muestra una sola vez y Konpify lo guarda cifrado (AES-256-GCM).
+
+- Temas: `products/create|update|delete`, `collections/…`, `metaobjects/…`, `metafield_definitions/…` y `orders/create|paid|fulfilled|cancelled`. Los cambios de variantes, precios y existencias llegan como `products/update`.
+- Cuerpo mínimo, sin datos personales: `{ "topic", "id", "handle"?, "type"?, "name"? (pedidos: «#1001»), "store_id", "occurred_at" }`. La tienda vuelve a pedir los datos por la API.
+- Cabeceras: `X-Konpify-Topic`, `X-Konpify-Timestamp` y `X-Konpify-Signature: t=<marca>,v1=<hex>`, donde `v1 = HMAC-SHA256(secreto, "<marca>.<cuerpo>")`.
+- Verificación: recalcular el HMAC sobre el cuerpo **tal cual** y comparar en tiempo constante; rechazar si la marca tiene más de 5 minutos.
+- Entrega: justo después de cada cambio del panel (`after()`). Los reintentos van a 1 min, 5 min, 30 min, 2 h y 12 h, y luego quedan como fallidos. Un endpoint que falla 7 días seguidos se desactiva.
+- Reintentos programados: `POST /api/interno/webhooks` con `Authorization: Bearer <CRON_SECRET>`. En producción hay que llamarlo desde una tarea programada (pg_cron de Supabase o Vercel Cron): **pendiente de configurar al desplegar**.
+- En producción solo se admite `https` y nada de direcciones internas.
