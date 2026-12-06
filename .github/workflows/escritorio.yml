@@ -1,0 +1,47 @@
+# App de escritorio (Electron): construye los instaladores de Mac y Windows y los publica como
+# release en el repositorio PÚBLICO themekonverso-commits/konpify-escritorio, de donde la app
+# descarga sus actualizaciones (este repositorio es privado y la app no debe llevar tokens).
+#
+# Se lanza al subir una etiqueta escritorio-vX.Y.Z (tiene que coincidir con escritorio/package.json)
+# o a mano desde Actions. Necesita el secreto RELEASES_TOKEN: un token de GitHub con permiso
+# «Contents: Read and write» SOLO sobre konpify-escritorio.
+name: Escritorio
+
+on:
+  push:
+    tags: ["escritorio-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  construir:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: escritorio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: escritorio/package-lock.json
+      - name: Comprobar que la etiqueta coincide con la versión
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          [ "${GITHUB_REF_NAME}" = "escritorio-v${version}" ] || { echo "La etiqueta ${GITHUB_REF_NAME} no coincide con la versión ${version}"; exit 1; }
+      - run: npm ci
+      - name: Construir y publicar
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          # Sin certificados todavía: Mac sin firma de Apple y Windows sin firma de código.
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --publish always

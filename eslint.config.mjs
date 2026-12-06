@@ -13,6 +13,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // App de escritorio (Electron): proyecto aparte, con su propio package.json.
+    "escritorio/**",
   ]),
 ]);
 

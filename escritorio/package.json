@@ -1,0 +1,53 @@
+{
+  "name": "konpify-escritorio",
+  "productName": "Konpify",
+  "version": "0.1.0",
+  "description": "Konpify para Mac y Windows",
+  "author": "Konverso",
+  "private": true,
+  "main": "src/main.cjs",
+  "scripts": {
+    "inicio": "electron .",
+    "inicio:local": "KONPIFY_URL=http://localhost:3080 electron .",
+    "build:mac": "electron-builder --mac --publish never",
+    "build:win": "electron-builder --win --publish never",
+    "publicar": "electron-builder --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.konverso.konpify",
+    "productName": "Konpify",
+    "copyright": "© Konverso",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["src/**/*", "package.json"],
+    "mac": {
+      "category": "public.app-category.business",
+      "target": [
+        { "target": "dmg", "arch": ["arm64", "x64"] },
+        { "target": "zip", "arch": ["arm64", "x64"] }
+      ],
+      "artifactName": "Konpify-${version}-mac-${arch}.${ext}"
+    },
+    "dmg": { "title": "Konpify ${version}" },
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "artifactName": "Konpify-${version}-windows-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Konpify",
+      "language": "3082"
+    },
+    "publish": [
+      { "provider": "github", "owner": "themekonverso-commits", "repo": "konpify-escritorio", "releaseType": "release" }
+    ]
+  }
+}

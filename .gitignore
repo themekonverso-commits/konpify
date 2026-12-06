@@ -48,3 +48,7 @@ next-env.d.ts
 
 # Postgres local de desarrollo (PGlite)
 /.pglite/
+
+# App de escritorio
+/escritorio/node_modules
+/escritorio/dist
