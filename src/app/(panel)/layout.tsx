@@ -13,6 +13,13 @@ import { SelectorTienda } from "@/components/panel/selector-tienda";
  * armazón es estático y carga al instante.
  */
 export default function LayoutPanel({ children }: { children: ReactNode }) {
+  // El selector de tienda va abajo en la barra lateral, encima de Configuración.
+  const selector = (
+    <Suspense fallback={<span aria-hidden className="block h-9 w-full animate-pulse rounded-lg bg-sidebar-accent" />}>
+      <SelectorTienda />
+    </Suspense>
+  );
+
   return (
     <div className="flex min-h-dvh flex-col bg-sidebar">
       <a
@@ -24,7 +31,7 @@ export default function LayoutPanel({ children }: { children: ReactNode }) {
       <AvisoVistaPrevia />
 
       <header className="sticky top-0 z-30 flex h-14 print:hidden shrink-0 items-center gap-2 bg-sidebar px-2 md:px-4">
-        <NavegacionMovil />
+        <NavegacionMovil pie={selector} />
         <Link
           href="/"
           className="flex items-center gap-2.5 rounded-lg px-1 py-1 outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
@@ -32,11 +39,6 @@ export default function LayoutPanel({ children }: { children: ReactNode }) {
           <LogoKonpify tamano={30} />
           <span className="hidden text-[15px] font-semibold tracking-tight text-white sm:inline">Konpify</span>
         </Link>
-        <div className="ml-1 min-w-0 md:ml-6">
-          <Suspense fallback={<span aria-hidden className="block h-8 w-36 animate-pulse rounded-lg bg-sidebar-accent" />}>
-            <SelectorTienda />
-          </Suspense>
-        </div>
         <div className="ml-auto">
           <Suspense fallback={<MenuUsuarioEsqueleto />}>
             <MenuUsuario />
@@ -46,8 +48,8 @@ export default function LayoutPanel({ children }: { children: ReactNode }) {
 
       <div className="flex flex-1">
         <aside className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-60 shrink-0 md:block print:hidden">
-          <Suspense fallback={<BarraLateralEstatica />}>
-            <BarraLateral />
+          <Suspense fallback={<BarraLateralEstatica pie={selector} />}>
+            <BarraLateral pie={selector} />
           </Suspense>
         </aside>
         <main id="contenido" className="min-w-0 flex-1 bg-background md:rounded-tl-2xl">

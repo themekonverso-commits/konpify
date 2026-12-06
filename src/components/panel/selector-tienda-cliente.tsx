@@ -22,7 +22,7 @@ export function SelectorTiendaCliente({ tiendas, activa }: { tiendas: Opcion[]; 
     return (
       <Link
         href="/tiendas/nueva"
-        className="flex h-8 items-center gap-1.5 rounded-lg border border-dashed border-sidebar-border px-2.5 text-[13px] text-sidebar-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+        className="flex h-9 w-full items-center gap-1.5 rounded-lg border border-dashed border-sidebar-border px-2.5 text-[13px] text-sidebar-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring"
       >
         <PlusIcon className="size-3.5" aria-hidden />
         Crear tienda
@@ -34,14 +34,14 @@ export function SelectorTiendaCliente({ tiendas, activa }: { tiendas: Opcion[]; 
     <DropdownMenu>
       <DropdownMenuTrigger
         disabled={cambiando}
-        className="flex h-8 max-w-[220px] items-center gap-2 rounded-lg bg-sidebar-accent px-2.5 text-[13px] font-medium text-white outline-none hover:bg-[#2a2a2a] focus-visible:ring-2 focus-visible:ring-sidebar-ring disabled:opacity-60"
+        className="flex h-9 w-full items-center gap-2 rounded-lg bg-sidebar-accent px-2.5 text-[13px] font-medium text-white outline-none hover:bg-[#2a2a2a] focus-visible:ring-2 focus-visible:ring-sidebar-ring disabled:opacity-60"
         aria-label={`Tienda: ${activa.nombre}. Cambiar de tienda`}
       >
         <StoreIcon className="size-3.5 shrink-0 text-sidebar-muted" aria-hidden />
-        <span className="truncate">{activa.nombre}</span>
+        <span className="min-w-0 flex-1 truncate text-left">{activa.nombre}</span>
         <ChevronsUpDownIcon className="size-3.5 shrink-0 text-sidebar-muted" aria-hidden />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
+      <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Tus tiendas</DropdownMenuLabel>
         {tiendas.map((t) => (
           <DropdownMenuItem

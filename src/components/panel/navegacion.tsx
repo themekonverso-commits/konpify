@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import {
   ChartColumnIcon,
   HouseIcon,
@@ -63,16 +64,17 @@ function dentroDe(ruta: string, href: string) {
 }
 
 /** Barra con la sección activa marcada. Lee la URL: en el servidor va dentro de un <Suspense>. */
-export function BarraLateral({ alNavegar }: { alNavegar?: () => void }) {
-  return <Navegacion ruta={usePathname()} alNavegar={alNavegar} />;
+export function BarraLateral({ alNavegar, pie }: { alNavegar?: () => void; pie?: ReactNode }) {
+  return <Navegacion ruta={usePathname()} alNavegar={alNavegar} pie={pie} />;
 }
 
 /** La misma barra sin sección activa: sirve de fallback mientras llega la URL. */
-export function BarraLateralEstatica() {
-  return <Navegacion ruta="" />;
+export function BarraLateralEstatica({ pie }: { pie?: ReactNode }) {
+  return <Navegacion ruta="" pie={pie} />;
 }
 
-function Navegacion({ ruta, alNavegar }: { ruta: string; alNavegar?: () => void }) {
+/** `pie`: el selector de tienda, que va abajo, justo encima de Configuración. */
+function Navegacion({ ruta, alNavegar, pie }: { ruta: string; alNavegar?: () => void; pie?: ReactNode }) {
   return (
     <nav aria-label="Navegación principal" className="flex h-full flex-col px-2 pb-3 pt-1">
       <ul className="flex flex-col gap-0.5">
@@ -80,9 +82,12 @@ function Navegacion({ ruta, alNavegar }: { ruta: string; alNavegar?: () => void 
           <ItemSeccion key={seccion.href} seccion={seccion} ruta={ruta} alNavegar={alNavegar} />
         ))}
       </ul>
-      <ul className="mt-auto flex flex-col gap-0.5 border-t border-sidebar-border pt-2">
-        <ItemSeccion seccion={CONFIGURACION} ruta={ruta} alNavegar={alNavegar} />
-      </ul>
+      <div className="mt-auto flex flex-col gap-2 border-t border-sidebar-border pt-2">
+        {pie && <div className="px-0.5">{pie}</div>}
+        <ul className="flex flex-col gap-0.5">
+          <ItemSeccion seccion={CONFIGURACION} ruta={ruta} alNavegar={alNavegar} />
+        </ul>
+      </div>
     </nav>
   );
 }

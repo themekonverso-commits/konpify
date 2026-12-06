@@ -1,12 +1,12 @@
 "use client";
 
 import { MenuIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { BarraLateral } from "./navegacion";
 
-export function NavegacionMovil() {
+export function NavegacionMovil({ pie }: { pie?: ReactNode }) {
   const [abierta, setAbierta] = useState(false);
 
   return (
@@ -23,7 +23,7 @@ export function NavegacionMovil() {
       </SheetTrigger>
       <SheetContent side="left" className="w-72 border-sidebar-border bg-sidebar p-0 pt-12 text-sidebar-foreground">
         <SheetTitle className="sr-only">Menú</SheetTitle>
-        <BarraLateral alNavegar={() => setAbierta(false)} />
+        <BarraLateral alNavegar={() => setAbierta(false)} pie={pie} />
       </SheetContent>
     </Sheet>
   );
