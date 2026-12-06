@@ -12,10 +12,10 @@
     "simular": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/simular-trafico.mts"
   },
   "dependencies": {
+    "@clerk/localizations": "^4.29.2",
+    "@clerk/nextjs": "^7.12.0",
     "@electric-sql/pglite": "^0.6.1",
     "@electric-sql/pglite-socket": "^0.3.1",
-    "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.119.2",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "cobe": "2.0.1",

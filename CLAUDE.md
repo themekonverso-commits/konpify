@@ -18,15 +18,16 @@ Decisiones aprobadas (2026-11-29): desde cero (no Medusa); el pedido nace del we
 
 ## Stack
 
-Next.js 16.4.6 (App Router, `cacheComponents` y `partialPrefetching` activados), React 19, TypeScript, Tailwind 4, shadcn/ui (Radix, preset Nova), Supabase (`@supabase/ssr`), Zod 4, pnpm 12.
+Next.js 16.4.6 (App Router, `cacheComponents` y `partialPrefetching` activados), React 19, TypeScript, Tailwind 4, shadcn/ui (Radix, preset Nova), Clerk (`@clerk/nextjs`, inicio de sesión desde el 2026-12-06), Postgres (Supabase o cualquier Postgres con la capa de compatibilidad), Zod 4, pnpm 12.
 
 ## Reglas de este proyecto
 
 - **Por bloques, con confirmación del usuario entre bloques.** Antes de cada pantalla, se enseña en el navegador (servidor en vivo: entrada `konpify` del `.claude/launch.json` del workspace, puerto 3080).
 - **Next 16 no es el que conoces**: `middleware` se llama `proxy` (`src/proxy.ts`). Lee la guía en `node_modules/next/dist/docs/` antes de usar una API.
 - **Sesión:** comprobación optimista en `src/proxy.ts` y real en `src/lib/auth/sesion.ts` (`usuarioActual()`). Con Cache Components, quien lea la sesión va dentro de un `<Suspense>`, nunca en la parte superior de un layout. Cada Server Action vuelve a comprobar la sesión.
-- **La service role de Supabase nunca** en `src/lib/supabase/servidor.ts` ni en un componente `"use client"`. Secretos solo en variables de entorno; nada de claves en el código ni en el chat.
-- **Vista previa sin autenticación** (`KONPIFY_VISTA_PREVIA=1` en `.env.local`): solo en desarrollo y solo sin Supabase. Se apaga sola al poner las claves de Supabase, y `next.config.ts` detiene cualquier build de producción que la tenga.
+- **`CLERK_SECRET_KEY` y cualquier otro secreto nunca** en un componente `"use client"`. Secretos solo en variables de entorno; nada de claves en el código ni en el chat.
+- **Vista previa sin autenticación** (`KONPIFY_VISTA_PREVIA=1` en `.env.local`): solo en desarrollo y solo sin Clerk. Se apaga sola al poner las claves de Clerk, y `next.config.ts` detiene cualquier build de producción que la tenga.
+- **Inicio de sesión con Clerk (2026-12-06).** App de Clerk «Konpify» (`app_3N7MlNN727HuWgsFMkqHATrRXjS`, cuenta themekonverso), instancia de desarrollo; las claves las escribe `npx clerk@latest env pull` en `.env.local`. `/acceso` y `/registro` son los componentes de Clerk (registro abierto) con la traducción en tuteo de `src/i18n/clerk/es-ES.ts`. Clerk da un id de texto (`user_…`); la migración `20261206120000_usuarios_clerk.sql` lo enlaza con un uuid de `auth.users` (`privado.vincular_usuario_clerk`, solo la llama el servidor), así que RLS, miembros y auditoría no cambian. Un correo ya existente recupera su usuario (y sus tiendas). En las pruebas: correos `…+clerk_test@example.com` y código 424242 (el dominio `.test` lo rechaza Clerk). Cerrar sesión va fuera de una transición de React: dentro, `signOut` no termina.
 - **Nada de datos inventados presentados como reales.** Lo que no existe se enseña como «Bloque N · pendiente» (`components/panel/proximamente.tsx`).
 - **Dinero en céntimos (enteros)**, nunca `float`. La aritmética (totales, métricas, numeración) en funciones de Postgres.
 - Paleta y componentes: `/sistema-visual` (dentro del panel) y `src/app/globals.css`. Primario rojo `#DE2A2A` (4,7:1 con blanco); estados solo en negro, gris y rojo (`components/panel/pastilla.tsx`).
@@ -56,7 +57,7 @@ pnpm build:comprobar          # build de producción en .next-build (no pisa el 
 
 | Bloque | Estado |
 |---|---|
-| 0 · Proyecto, sistema visual, logo y autenticación | Hecho y aprobado el 2026-11-29. Autenticación programada pero **sin probar contra Supabase**: no hay proyecto todavía (decisión del usuario) |
+| 0 · Proyecto, sistema visual, logo y autenticación | Hecho y aprobado el 2026-11-29. Autenticación con Clerk desde el 2026-12-06 (sustituye al login de Supabase, que no se llegó a usar): registro, entrada, salida y creación de tienda probados en el navegador |
 | 1 · Plataforma: tiendas, miembros, claves, RLS | Hecho el 2026-11-29 (migración `20261129120000_plataforma.sql`, 7 pruebas de RLS). Crear tienda, selector de tienda (cookie `konpify_tienda`), Configuración › General y › Claves de API (se muestran una vez; se guarda el SHA-256). El usuario pidió seguir sin parar entre bloques |
 | 2 · Catálogo | Hecho el 2026-11-29 (migración `20261129130000_catalogo.sql`, 10 pruebas). Productos con opciones (máx. 3) y variantes (máx. 100), imágenes **por URL** (sin Storage hasta tener Supabase), inventario con `ajustar_inventario` (deja apunte en `inventory_adjustments`), colecciones manuales y automáticas (reglas evaluadas en Postgres y materializadas en `collection_products`, `recalcular_colecciones()` tras cada cambio), cambio de estado en bloque y auditoría por triggers. Descripción como párrafos de texto → HTML seguro (editor enriquecido pendiente) |
 | 3 · Datos personalizados | Hecho el 2026-11-29 (migración `20261129140000_datos_personalizados.sql`, 8 pruebas de BD y 8 de tipos). Definiciones de metacampos para productos, variantes, colecciones, clientes y pedidos (tipo, uno/lista, validaciones, acceso desde la tienda, condición de colección; tipo e identificador inmutables). Valores siempre como texto; validación y normalización en `src/lib/metacampos/tipos.ts` (compartida con la API del bloque 4) y referencias comprobadas contra la misma tienda. Metaobjetos con campos tipados y entradas activo/borrador (Contenido › Metaobjetos). Tarjeta «Metacampos» en el editor de producto y condiciones de colección por metacampo. Los dueños CUSTOMER y ORDER aún no comprueban existencia (se añade en los bloques 5 y 7) |

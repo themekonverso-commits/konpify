@@ -1,7 +1,9 @@
 "use client";
 
-import { LogOutIcon } from "lucide-react";
-import { useTransition } from "react";
+import { useClerk } from "@clerk/nextjs";
+import { LogOutIcon, UserCogIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,10 +12,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { cerrarSesion } from "@/lib/auth/acciones";
 
 export function MenuUsuarioCliente({ email, vistaPrevia }: { email: string; vistaPrevia: boolean }) {
-  const [saliendo, empezar] = useTransition();
   const inicial = (email.trim()[0] ?? "?").toUpperCase();
 
   return (
@@ -34,17 +34,48 @@ export function MenuUsuarioCliente({ email, vistaPrevia }: { email: string; vist
           <span className="truncate text-sm">{email}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          disabled={saliendo}
-          onSelect={(evento) => {
-            evento.preventDefault();
-            empezar(() => cerrarSesion());
-          }}
-        >
-          <LogOutIcon aria-hidden />
-          {saliendo ? "Cerrando sesión…" : "Cerrar sesión"}
-        </DropdownMenuItem>
+        {vistaPrevia ? <SalirVistaPrevia /> : <OpcionesCuenta />}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** Solo se monta con Clerk configurado (dentro de su proveedor). */
+function OpcionesCuenta() {
+  const { signOut, openUserProfile } = useClerk();
+  const [saliendo, setSaliendo] = useState(false);
+
+  return (
+    <>
+      <DropdownMenuItem onSelect={() => openUserProfile()}>
+        <UserCogIcon aria-hidden />
+        Gestionar mi cuenta
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        disabled={saliendo}
+        onSelect={(evento) => {
+          evento.preventDefault();
+          setSaliendo(true);
+          // Fuera de una transición: dentro, la navegación interna de Clerk no
+          // termina nunca. La navegación completa además vacía la caché del router
+          // para que no quede ningún dato de la sesión anterior en memoria.
+          // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- se quiere una carga completa
+          void signOut({ redirectUrl: "/acceso" }).finally(() => window.location.assign("/acceso"));
+        }}
+      >
+        <LogOutIcon aria-hidden />
+        {saliendo ? "Cerrando sesión…" : "Cerrar sesión"}
+      </DropdownMenuItem>
+    </>
+  );
+}
+
+function SalirVistaPrevia() {
+  const router = useRouter();
+  return (
+    <DropdownMenuItem onSelect={() => router.push("/acceso")}>
+      <LogOutIcon aria-hidden />
+      Salir de la vista previa
+    </DropdownMenuItem>
   );
 }

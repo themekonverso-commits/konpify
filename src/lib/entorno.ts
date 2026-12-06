@@ -1,38 +1,28 @@
 /**
  * Configuración de entorno de Konpify.
  *
- * Aquí solo se leen valores públicos (URL y clave publicable de Supabase) y el
- * indicador de vista previa. Los secretos (service role, claves de Stripe,
- * clave maestra de cifrado) nunca pasan por este archivo.
+ * Aquí solo se leen valores que deciden el modo de acceso (si Clerk está
+ * configurado y si la vista previa está activa). Los secretos (clave secreta
+ * de Clerk, claves de Stripe, clave maestra de cifrado) nunca salen de aquí.
  */
 
-export type ConfigSupabase = { url: string; clavePublicable: string };
-
-export function configSupabase(): ConfigSupabase | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const clavePublicable =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !clavePublicable) return null;
-  return { url, clavePublicable };
+/** Clerk está listo cuando están sus dos claves (publicable y secreta). */
+export function clerkConfigurado(): boolean {
+  return Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY);
 }
 
 /**
- * Vista previa sin autenticación: deja ver el panel en desarrollo mientras no
- * haya proyecto de Supabase. Exige las tres condiciones a la vez:
- * no es producción, KONPIFY_VISTA_PREVIA=1 y Supabase sin configurar.
+ * Vista previa sin autenticación: deja ver el panel en desarrollo sin cuenta.
+ * Exige las tres condiciones a la vez: no es producción,
+ * KONPIFY_VISTA_PREVIA=1 y Clerk sin configurar.
  * next.config.ts además rompe el build si la variable existe en producción.
  */
 export function vistaPreviaActiva(): boolean {
-  return (
-    process.env.NODE_ENV !== "production" &&
-    process.env.KONPIFY_VISTA_PREVIA === "1" &&
-    configSupabase() === null
-  );
+  return process.env.NODE_ENV !== "production" && process.env.KONPIFY_VISTA_PREVIA === "1" && !clerkConfigurado();
 }
 
-/** Rutas a las que se entra sin sesión. */
-export const RUTAS_PUBLICAS = ["/acceso"] as const;
+/** Rutas a las que se entra sin sesión (con sus subrutas, que usa Clerk). */
+export const RUTAS_PUBLICAS = ["/acceso", "/registro"] as const;
 
 export function esRutaPublica(ruta: string): boolean {
   return RUTAS_PUBLICAS.some((p) => ruta === p || ruta.startsWith(`${p}/`));

@@ -18,6 +18,7 @@ test("destinoSeguro solo deja rutas internas", () => {
 test("rutas públicas", () => {
   assert.equal(esRutaPublica("/acceso"), true);
   assert.equal(esRutaPublica("/acceso/recuperar"), true);
+  assert.equal(esRutaPublica("/registro/verificar"), true);
   assert.equal(esRutaPublica("/accesorios"), false);
   assert.equal(esRutaPublica("/"), false);
 });
@@ -25,13 +26,14 @@ test("rutas públicas", () => {
 test("la vista previa nunca se activa en producción", () => {
   const antes = { ...process.env };
   process.env.KONPIFY_VISTA_PREVIA = "1";
-  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
+  delete process.env.CLERK_SECRET_KEY;
   (process.env as Record<string, string>).NODE_ENV = "production";
   assert.equal(vistaPreviaActiva(), false);
   (process.env as Record<string, string>).NODE_ENV = "development";
   assert.equal(vistaPreviaActiva(), true);
-  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://x.supabase.co";
-  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_x";
-  assert.equal(vistaPreviaActiva(), false, "con Supabase configurado se apaga sola");
+  process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = "pk_test_x";
+  process.env.CLERK_SECRET_KEY = "sk_test_x";
+  assert.equal(vistaPreviaActiva(), false, "con Clerk configurado se apaga sola");
   process.env = antes;
 });

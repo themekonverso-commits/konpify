@@ -1,14 +1,16 @@
 import "server-only";
 
+import { auth, currentUser } from "@clerk/nextjs/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { configSupabase, vistaPreviaActiva } from "@/lib/entorno";
-import { crearClienteServidor } from "@/lib/supabase/servidor";
+import { comoServicio } from "@/lib/db/contextos";
+import { clerkConfigurado, vistaPreviaActiva } from "@/lib/entorno";
 
 const ID_VISTA_PREVIA = "00000000-0000-4000-8000-000000000001";
 
 export type UsuarioPanel = {
+  /** uuid interno (auth.users): el que usan RLS, miembros y auditoría. */
   id: string;
   email: string;
   vistaPrevia: boolean;
@@ -30,16 +32,32 @@ export const usuarioActual = cache(async (): Promise<UsuarioPanel> => {
     // Mismo id que el usuario sembrado en supabase/local/10_semilla_desarrollo.sql.
     return { id: ID_VISTA_PREVIA, email: "vista-previa@konpify.local", vistaPrevia: true };
   }
-  if (!configSupabase()) redirect("/acceso");
+  if (!clerkConfigurado()) redirect("/acceso");
 
-  const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.auth.getClaims();
-  const id = data?.claims?.sub;
-  if (error || !id) redirect("/acceso");
+  const { userId } = await auth();
+  if (!userId) redirect("/acceso");
 
-  return {
-    id,
-    email: typeof data.claims.email === "string" ? data.claims.email : "",
-    vistaPrevia: false,
-  };
+  const vinculado = await usuarioVinculado(userId);
+  if (vinculado) return { ...vinculado, vistaPrevia: false };
+
+  // Primera vez que esta cuenta de Clerk entra: se pide su correo a Clerk y se
+  // crea (o se recupera por correo) el usuario interno.
+  const perfil = await currentUser();
+  if (!perfil) redirect("/acceso");
+  const email = perfil.primaryEmailAddress?.emailAddress ?? perfil.emailAddresses[0]?.emailAddress ?? "";
+  const id = await comoServicio(async (tx) => {
+    const [fila] = await tx<{ id: string }[]>`select privado.vincular_usuario_clerk(${userId}, ${email}) as id`;
+    return fila.id;
+  });
+  return { id, email, vistaPrevia: false };
 });
+
+async function usuarioVinculado(clerkId: string): Promise<{ id: string; email: string } | null> {
+  return comoServicio(async (tx) => {
+    const [fila] = await tx<{ id: string; email: string | null }[]>`
+      select u.user_id as id, a.email
+      from privado.usuarios_clerk u join auth.users a on a.id = u.user_id
+      where u.clerk_id = ${clerkId}`;
+    return fila ? { id: fila.id, email: fila.email ?? "" } : null;
+  });
+}
