@@ -40,6 +40,7 @@ Cada respuesta lleva `ETag`. Con `If-None-Match` devuelve **304** sin cuerpo. `C
 | `GET /metaobjects/{type}` | `{ type, name, entries: [{ handle, display_name, updated_at, fields }] }` |
 | `GET /metaobjects/{type}/{handle}` | `{ type, name, entry }` |
 | `POST /events` | Analítica de sesiones (ver abajo). `202 { estado: "registrado" }` o `409 { estado: "sesion_expirada" }` |
+| `POST /cart` | Totales del carrito con descuentos, impuestos y tarifas de envío (ver abajo). `200 { cart }` |
 
 ### `POST /events` (analítica de sesiones)
 
@@ -73,6 +74,40 @@ Con la clave de lectura (alcance `events:write`). **Llámalo solo si el visitant
 - Sin `consent: true` responde `422` y no guarda nada. Cuerpo máximo: 4 KB, `Content-Type: application/json`.
 - El checkout de Stripe (bloque 6) enlazará la sesión con su pedido para la tasa de conversión.
 - Las sesiones se purgan a los 14 meses (`privado.purgar_sesiones()`, pendiente de programar al desplegar).
+
+### `POST /cart` (carrito con descuentos)
+
+Calcula el carrito con **la misma función que crea los pedidos**. No escribe nada ni reserva existencias. La tienda lo llama cuando cambia el carrito, el país o la tarifa, o cuando el cliente escribe un código. Clave de lectura (`catalog:read`). Cuerpo máximo: 32 KB.
+
+```json
+{
+  "lines": [{ "variant_id": "uuid", "quantity": 2 }],
+  "country": "ES",
+  "shipping_rate_id": "uuid o null",
+  "discount_codes": ["VERANO20"]
+}
+```
+
+Respuesta `{ cart }`, con importes en céntimos:
+
+| Campo | Qué es |
+|---|---|
+| `lines[]` | Producto, variante, precio, `discount_cents` de la línea y `available_for_sale` (sin cifras de existencias) |
+| `subtotal_cents` | Antes de descuentos |
+| `discount_cents` | Suma de descuentos; desglosada en `product_discount_cents`, `order_discount_cents` y `shipping_discount_cents` |
+| `discount_applications[]` | Cada descuento aplicado: `source` (`code` o `automatic`), `code`, `title` (lo que ve el cliente), `class` (`product`, `order`, `shipping`), `amount_cents` y el reparto por línea |
+| `discount_codes` | Códigos aceptados |
+| `discount_codes_rejected[]` | `{ code, reason }`: no existe, caducado, sin usos, no combina, no llega al mínimo… El motivo está en español, listo para enseñarlo |
+| `discount_codes_pending[]` | Códigos para ciertos clientes o de un uso por cliente: no se pueden comprobar sin saber quién compra y **se comprueban al pagar** |
+| `shipping_rates[]` | Tarifas para `country` y el subtotal: `{ id, title, price_cents }`. Pasa una como `shipping_rate_id` |
+| `shipping_cents`, `tax_cents`, `tax_lines`, `total_cents` | Totales finales (los impuestos, sobre los importes ya rebajados) |
+| `warning` | Aviso si falta algo para poder pagar (p. ej. «Elige una tarifa de envío.») |
+
+- Los descuentos **automáticos** se aplican solos, sin código.
+- Las reglas son las del panel: como máximo un descuento de producto por línea (gana el mayor), los de pedido sobre el subtotal ya rebajado, un solo descuento de envío y combinaciones solo si los dos descuentos lo permiten.
+- Solo acepta variantes de productos **activos u ocultos**. Si no, `404 no_encontrado`. Si los datos no son válidos, `422 datos_no_validos`.
+- El precio final siempre lo recalcula Konpify al crear el pedido: el carrito es una vista previa y no garantiza el precio.
+- El checkout (bloque 6, Stripe) aceptará el mismo `discount_codes`. El pedido se crea con los descuentos, los usos se cuentan en ese momento y los códigos pendientes se comprueban con el email del cliente.
 
 ### Producto
 

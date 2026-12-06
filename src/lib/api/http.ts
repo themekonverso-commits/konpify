@@ -125,10 +125,14 @@ export function manejadorLectura<P>(fn: (ctx: ContextoApi, params: P, url: URL) 
 }
 
 /**
- * Envuelve un endpoint de escritura con cuerpo JSON (máx. 4 KB): autenticación con el
+ * Envuelve un endpoint con cuerpo JSON (por defecto, máx. 4 KB): autenticación con el
  * alcance pedido, CORS y errores. `fn` devuelve el estado HTTP y los datos.
  */
-export function manejadorEscritura(alcance: string, fn: (ctx: ContextoApi, cuerpo: unknown, req: Request) => Promise<{ estado: number; datos: unknown }>) {
+export function manejadorEscritura(
+  alcance: string,
+  fn: (ctx: ContextoApi, cuerpo: unknown, req: Request) => Promise<{ estado: number; datos: unknown }>,
+  maxBytes = 4096,
+) {
   return async (req: Request) => {
     let cors: Record<string, string> = { Vary: "Origin" };
     try {
@@ -138,7 +142,7 @@ export function manejadorEscritura(alcance: string, fn: (ctx: ContextoApi, cuerp
         throw new ErrorApi(415, "tipo_no_admitido", "El cuerpo tiene que ser JSON.");
       }
       const texto = await req.text();
-      if (texto.length > 4096) throw new ErrorApi(413, "cuerpo_demasiado_grande", "El cuerpo supera 4 KB.");
+      if (texto.length > maxBytes) throw new ErrorApi(413, "cuerpo_demasiado_grande", `El cuerpo supera ${Math.round(maxBytes / 1024)} KB.`);
       let cuerpo: unknown;
       try {
         cuerpo = JSON.parse(texto);
