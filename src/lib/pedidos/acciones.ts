@@ -14,6 +14,8 @@ export type Estado = { error?: string; ok?: boolean };
 
 const uuid = (id: string) => z.uuid().safeParse(id).success;
 
+const CODIGO = /^[A-Za-z0-9_-]{3,64}$/;
+
 const esquemaLineas = z
   .array(z.object({ variant_id: z.uuid(), quantity: z.number().int().min(1).max(10000) }))
   .min(1, { error: "Añade al menos un producto." })
@@ -30,9 +32,19 @@ const esquemaPedido = z.object({
   pagado: z.boolean(),
   nota: z.string().max(5000),
   etiquetas: z.array(z.string().trim().min(1).max(40)).max(50),
+  codigos: z.array(z.string().trim().regex(CODIGO, { error: "Código de descuento no válido." })).max(10).default([]),
 });
 
-export type PedidoEntrada = z.infer<typeof esquemaPedido>;
+export type PedidoEntrada = z.input<typeof esquemaPedido>;
+
+export type AplicacionDescuento = {
+  discount_id: string;
+  source: "code" | "automatic";
+  code: string | null;
+  title: string;
+  class: "product" | "order" | "shipping";
+  amount_cents: number;
+};
 
 export type Presupuesto = {
   currency: string;
@@ -48,12 +60,20 @@ export type Presupuesto = {
     tracks_inventory: boolean;
     inventory_policy: string;
     available: number;
+    discount_cents?: number;
   }[];
   subtotal_cents: number;
   shipping_cents: number;
   shipping_title: string | null;
   tax_cents: number;
   tax_lines: { title: string; rate: number; amount_cents: number }[];
+  discount_cents: number;
+  product_discount_cents: number;
+  order_discount_cents: number;
+  shipping_discount_cents: number;
+  discount_applications: AplicacionDescuento[];
+  discount_codes: string[];
+  discount_codes_rejected: { code: string; reason: string }[];
   total_cents: number;
   requires_shipping: boolean;
   warning: string | null;
@@ -65,6 +85,8 @@ export async function presupuestar(entrada: {
   tarifa: string | null;
   pais: string | null;
   cliente: string | null;
+  codigos?: string[];
+  email?: string;
 }): Promise<{ presupuesto?: Presupuesto; error?: string }> {
   const tienda = await tiendaActiva();
   if (!tienda) return { error: "Primero crea una tienda." };
@@ -73,11 +95,14 @@ export async function presupuestar(entrada: {
   const tarifa = z.uuid().nullable().safeParse(entrada.tarifa);
   const cliente = z.uuid().nullable().safeParse(entrada.cliente);
   const pais = entrada.pais && /^[A-Z]{2}$/.test(entrada.pais) ? entrada.pais : null;
+  const codigos = (entrada.codigos ?? []).map((c) => c.trim()).filter((c) => CODIGO.test(c)).slice(0, 10);
+  const email = z.email().safeParse(entrada.email?.trim());
   try {
     const [{ r }] = await comoUsuario(
       (tx) => tx<{ r: Presupuesto }[]>`
         select public.presupuesto_pedido(${tienda.id}, ${JSON.stringify(lineas.data)}::text::jsonb,
-          ${tarifa.success ? tarifa.data : null}, ${pais}, ${cliente.success ? cliente.data : null}) as r`,
+          ${tarifa.success ? tarifa.data : null}, ${pais}, ${cliente.success ? cliente.data : null},
+          ${codigos}::text[], ${email.success ? email.data : null}) as r`,
     );
     return { presupuesto: r };
   } catch (error) {
@@ -140,6 +165,8 @@ export async function crearPedido(_prev: Estado, form: FormData): Promise<Estado
     envio = aEnvio(d.data);
   }
   if (!esBorrador && !p.cliente && !p.email) return { error: "Elige un cliente o escribe un email." };
+  if (p.codigos.length > 0 && (esBorrador || p.borrador))
+    return { error: "Los códigos de descuento solo se aplican al crear un pedido directamente, no en borradores." };
   const etiquetas = [...new Set(p.etiquetas)];
 
   let destino: string;
@@ -162,7 +189,7 @@ export async function crearPedido(_prev: Estado, form: FormData): Promise<Estado
       }
       const [{ id }] = await tx<{ id: string }[]>`
         select public.crear_pedido_manual(${tienda.id}, ${JSON.stringify(p.lineas)}::text::jsonb, ${p.tarifa}, ${p.cliente},
-          ${p.email || null}, null, ${envio && JSON.stringify(envio)}::text::jsonb, ${p.pagado}, ${p.nota}, ${etiquetas}::text[]) as id`;
+          ${p.email || null}, null, ${envio && JSON.stringify(envio)}::text::jsonb, ${p.pagado}, ${p.nota}, ${etiquetas}::text[], ${p.codigos}::text[]) as id`;
       return `/pedidos/${id}`;
     });
   } catch (error) {

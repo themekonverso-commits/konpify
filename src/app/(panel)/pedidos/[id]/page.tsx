@@ -88,16 +88,19 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       select id, title, variant_title, sku, image_url, quantity, unit_price_cents, fulfilled_quantity, restocked_quantity, product_id
       from public.order_line_items where order_id = ${id} order by position`;
     const [envio] = await tx<{ title: string }[]>`select title from public.order_shipping_lines where order_id = ${id} limit 1`;
+    const descuentos = await tx<{ id: string; discount_id: string | null; code: string | null; title: string; discount_class: string; amount_cents: string }[]>`
+      select id, discount_id, code, title, discount_class, amount_cents from public.order_discount_applications
+      where order_id = ${id} order by position`;
     const preparaciones = await tx<{ id: string; tracking_company: string | null; tracking_number: string | null; tracking_url: string | null; created_at: Date }[]>`
       select id, tracking_company, tracking_number, tracking_url, created_at from public.fulfillments where order_id = ${id} order by created_at`;
     const eventos = await tx<Evento[]>`
       select e.id, e.kind, e.message, e.is_comment, e.author_type, e.author_id, e.created_at
       from public.events e
       where e.subject_type = 'order' and e.subject_id = ${id} order by e.created_at desc, e.id desc limit 200`;
-    return { o, lineas, envio, preparaciones, eventos, yo: usuario.id };
+    return { o, lineas, envio, descuentos, preparaciones, eventos, yo: usuario.id };
   });
   if (!datos) notFound();
-  const { o, lineas, envio, preparaciones, eventos, yo } = datos;
+  const { o, lineas, envio, descuentos, preparaciones, eventos, yo } = datos;
   const dinero = (c: string | number) => formatoDinero(Number(c), o.currency, tienda.locale);
 
   const recibido = Number(o.total_received_cents);
@@ -202,6 +205,14 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           <Tarjeta titulo={pago?.texto ?? "Pago"}>
             <dl className="grid gap-1.5 text-sm">
               <Fila etiqueta="Subtotal" detalle={`${lineas.reduce((s, l) => s + l.quantity, 0)} artículos`} valor={dinero(o.subtotal_cents)} />
+              {descuentos.map((d) => (
+                <Fila
+                  key={d.id}
+                  etiqueta={d.discount_class === "shipping" ? "Descuento de envío" : "Descuento"}
+                  detalle={d.code ?? d.title}
+                  valor={`−${dinero(d.amount_cents)}`}
+                />
+              ))}
               <Fila etiqueta="Envío" detalle={envio?.title} valor={envio ? dinero(o.shipping_cents) : "—"} />
               {o.tax_lines.map((t) => (
                 <Fila

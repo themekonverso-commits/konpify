@@ -81,6 +81,8 @@ export function FormPedido({
   const [nota, setNota] = useState(borrador?.nota ?? "");
   const [etiquetas, setEtiquetas] = useState(borrador?.etiquetas.join(", ") ?? "");
   const [presupuesto, setPresupuesto] = useState<Presupuesto | null>(null);
+  const [codigos, setCodigos] = useState<string[]>([]);
+  const [codigoTexto, setCodigoTexto] = useState("");
   const [errorCalculo, setErrorCalculo] = useState<string | null>(null);
   const [calculando, empezarCalculo] = useTransition();
   const [estado, accion, creando] = useActionState<Estado, FormData>(crearPedido, {});
@@ -94,13 +96,13 @@ export function FormPedido({
     if (lineas.length === 0) return;
     const t = setTimeout(() => {
       empezarCalculo(async () => {
-        const r = await presupuestar({ lineas, tarifa: tarifa || null, pais: direccion.pais, cliente: cliente || null });
+        const r = await presupuestar({ lineas, tarifa: tarifa || null, pais: direccion.pais, cliente: cliente || null, codigos, email: cliente ? "" : email });
         setPresupuesto(r.presupuesto ?? null);
         setErrorCalculo(r.error ?? null);
       });
     }, 250);
     return () => clearTimeout(t);
-  }, [lineas, tarifa, direccion.pais, cliente]);
+  }, [lineas, tarifa, direccion.pais, cliente, codigos, email]);
 
   const resultados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -132,7 +134,16 @@ export function FormPedido({
     nota,
     etiquetas: etiquetas.split(",").map((t) => t.trim()).filter(Boolean),
     borrador: borrador?.id ?? null,
+    codigos: borrador ? [] : codigos,
   };
+  const anadirCodigo = () => {
+    const c = codigoTexto.trim().toUpperCase();
+    if (!c) return;
+    if (!/^[A-Z0-9_-]{3,64}$/.test(c)) return void setErrorCalculo("El código solo admite letras sin tilde, números, guion y guion bajo (de 3 a 64).");
+    setCodigos((x) => (x.includes(c) || x.length >= 10 ? x : [...x, c]));
+    setCodigoTexto("");
+  };
+  const rechazados = presupuesto?.discount_codes_rejected ?? [];
   const setDir = (k: keyof DireccionEntrada, v: string) => setDireccion((d) => ({ ...d, [k]: v }));
   const totalVisible = lineas.length > 0 && presupuesto;
 
@@ -340,6 +351,49 @@ export function FormPedido({
           </Tarjeta>
 
           <Tarjeta titulo="Resumen">
+            {!borrador && (
+              <div className="grid gap-2">
+                <Label htmlFor="codigo-descuento">Código de descuento</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="codigo-descuento"
+                    value={codigoTexto}
+                    maxLength={64}
+                    onChange={(e) => setCodigoTexto(e.target.value.replace(/\s/g, ""))}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        anadirCodigo();
+                      }
+                    }}
+                    className={`${claseInput} font-mono uppercase`}
+                  />
+                  <Button type="button" variant="outline" onClick={anadirCodigo} disabled={!codigoTexto.trim()}>
+                    Aplicar
+                  </Button>
+                </div>
+                {codigos.length > 0 && (
+                  <ul className="flex flex-wrap gap-1.5">
+                    {codigos.map((c) => {
+                      const rechazo = rechazados.find((r) => r.code.toUpperCase() === c);
+                      return (
+                        <li key={c} className={`flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[12px] ${rechazo ? "border-rojo-texto/40 text-rojo-texto line-through" : ""}`}>
+                          {c}
+                          <button type="button" aria-label={`Quitar el código ${c}`} onClick={() => setCodigos((x) => x.filter((y) => y !== c))} className="rounded px-0.5 text-muted-foreground hover:text-foreground">
+                            ×
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {rechazados.map((r) => (
+                  <p key={r.code} className="text-[12px] text-rojo-texto" role="status">
+                    «{r.code}»: {r.reason}
+                  </p>
+                ))}
+              </div>
+            )}
             {lineas.length === 0 ? (
               <p className="text-sm text-muted-foreground">Añade productos para ver el total.</p>
             ) : (
@@ -349,6 +403,14 @@ export function FormPedido({
                   etiqueta={presupuesto?.shipping_title ? `Envío · ${presupuesto.shipping_title}` : "Envío"}
                   valor={!requiereEnvio ? "No necesita" : totalVisible && presupuesto.shipping_title ? dinero(presupuesto.shipping_cents) : "—"}
                 />
+                {totalVisible &&
+                  presupuesto.discount_applications.map((a) => (
+                    <Fila
+                      key={a.discount_id}
+                      etiqueta={`${a.class === "shipping" ? "Descuento de envío" : "Descuento"} · ${a.code ?? (a.title || "Automático")}`}
+                      valor={`−${dinero(a.amount_cents)}`}
+                    />
+                  ))}
                 {totalVisible &&
                   presupuesto.tax_lines.map((t) => (
                     <Fila

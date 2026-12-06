@@ -8,6 +8,7 @@ import {
   LayersIcon,
   SettingsIcon,
   TagIcon,
+  TicketPercentIcon,
   UsersIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -32,6 +33,7 @@ const SECCIONES: Seccion[] = [
     ],
   },
   { titulo: "Clientes", href: "/clientes", icono: UsersIcon },
+  { titulo: "Descuentos", href: "/descuentos", icono: TicketPercentIcon },
   {
     titulo: "Contenido",
     href: "/contenido",
