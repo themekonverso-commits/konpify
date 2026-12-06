@@ -137,10 +137,10 @@ export async function guardarGeneral(_prev: EstadoFormulario, form: FormData): P
 
 // Claves de API ---------------------------------------------------------------
 
-export type EstadoClave = { error?: string; claveNueva?: { clave: string; tipo: "read" | "server"; nombre: string } };
+export type EstadoClave = { error?: string; claveNueva?: { clave: string; tipo: "read" | "server" | "mcp_read" | "mcp_write"; nombre: string } };
 
 const esquemaClave = z.object({
-  tipo: z.enum(["read", "server"], { error: "Elige el tipo de clave." }),
+  tipo: z.enum(["read", "server", "mcp_read", "mcp_write"], { error: "Elige el tipo de clave." }),
   nombre: z.string().trim().min(1, { error: "Ponle un nombre (por ejemplo, «Web en Vercel»)." }).max(60),
 });
 

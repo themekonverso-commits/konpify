@@ -11,7 +11,8 @@ export const metadata: Metadata = { title: "Claves de API" };
 
 type Clave = {
   id: string;
-  kind: "read" | "server";
+  kind: "read" | "server" | "mcp";
+  scopes: string[];
   name: string;
   prefix: string;
   last_used_at: Date | null;
@@ -64,7 +65,7 @@ async function ListaClaves() {
 
   const claves = await comoUsuario(
     (tx) => tx<Clave[]>`
-      select id, kind, name, prefix, last_used_at, revoked_at, created_at
+      select id, kind, name, prefix, scopes, last_used_at, revoked_at, created_at
       from public.api_keys where store_id = ${tienda.id}
       order by revoked_at is not null, created_at desc
     `,
@@ -94,7 +95,7 @@ async function ListaClaves() {
                     <span className="flex flex-wrap items-center gap-2">
                       {c.name}
                       <Pastilla tono={c.revoked_at ? "neutro" : "hecho"}>
-                        {c.revoked_at ? "Revocada" : c.kind === "read" ? "Lectura" : "Servidor"}
+                        {c.revoked_at ? "Revocada" : c.kind === "read" ? "Lectura" : c.kind === "server" ? "Servidor" : c.scopes.includes("mcp:write") ? "Asistente · actuar" : "Asistente · consultar"}
                       </Pastilla>
                     </span>
                   </td>

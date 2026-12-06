@@ -27,7 +27,7 @@ export class ErrorApi extends Error {
 // como freno en desarrollo y en una sola instancia; en producción con varias
 // instancias hará falta un almacén compartido (pendiente, ver docs).
 const ventanas = new Map<string, { inicio: number; n: number }>();
-function dentroDelLimite(clave: string, max = 600, ventanaMs = 60_000) {
+export function dentroDelLimite(clave: string, max = 600, ventanaMs = 60_000) {
   const ahora = Date.now();
   const v = ventanas.get(clave);
   if (!v || ahora - v.inicio > ventanaMs) {
