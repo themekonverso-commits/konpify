@@ -11,7 +11,7 @@ const SECCIONES = [
   { titulo: "Metacampos y metaobjetos", descripcion: "Definiciones de los campos propios y de los contenidos estructurados.", bloque: "3", href: "/configuracion/datos-personalizados" },
   { titulo: "Webhooks", descripcion: "Avisos a tu tienda cuando cambia el catálogo o entra un pedido.", bloque: "4", href: "/configuracion/webhooks" },
   { titulo: "Envío e impuestos", descripcion: "Tarifas de envío y tipos de IVA.", bloque: "5", href: "/configuracion/envio" },
-  { titulo: "Pagos", descripcion: "Credenciales de Stripe, cifradas en el servidor.", bloque: "6" },
+  { titulo: "Pagos", descripcion: "Tu cuenta de Stripe para cobrar los checkouts, con la clave cifrada en el servidor.", bloque: "6", href: "/configuracion/pagos" },
 ];
 
 export default function Configuracion() {

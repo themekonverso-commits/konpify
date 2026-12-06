@@ -41,6 +41,8 @@ Cada respuesta lleva `ETag`. Con `If-None-Match` devuelve **304** sin cuerpo. `C
 | `GET /metaobjects/{type}/{handle}` | `{ type, name, entry }` |
 | `POST /events` | Analítica de sesiones (ver abajo). `202 { estado: "registrado" }` o `409 { estado: "sesion_expirada" }` |
 | `POST /cart` | Totales del carrito con descuentos, impuestos y tarifas de envío (ver abajo). `200 { cart }` |
+| `POST /checkouts` | **Clave de servidor** (`checkouts:write`). Crea el pago en Stripe (ver abajo). `201 { checkout: { id, status, url, expires_at, currency, total_cents, discount_cents, discount_codes } }` |
+| `GET /checkouts/{id}` | **Clave de servidor**. Estado del checkout y, si ya se pagó, su pedido: `{ checkout: { id, status, total_cents, amount_paid_cents, order } }` |
 
 ### `POST /events` (analítica de sesiones)
 
@@ -107,7 +109,37 @@ Respuesta `{ cart }`, con importes en céntimos:
 - Las reglas son las del panel: como máximo un descuento de producto por línea (gana el mayor), los de pedido sobre el subtotal ya rebajado, un solo descuento de envío y combinaciones solo si los dos descuentos lo permiten.
 - Solo acepta variantes de productos **activos u ocultos**. Si no, `404 no_encontrado`. Si los datos no son válidos, `422 datos_no_validos`.
 - El precio final siempre lo recalcula Konpify al crear el pedido: el carrito es una vista previa y no garantiza el precio.
-- El checkout (bloque 6, Stripe) aceptará el mismo `discount_codes`. El pedido se crea con los descuentos, los usos se cuentan en ese momento y los códigos pendientes se comprueban con el email del cliente.
+- `POST /checkouts` acepta el mismo `discount_codes`. El pedido se crea con los descuentos, los usos se cuentan en ese momento y los códigos pendientes se comprueban con el email del cliente.
+
+### `POST /checkouts` (cobrar con Stripe)
+
+Solo desde el servidor de la tienda, con una **clave de servidor** (`kp_srv_…`): el navegador nunca la ve. Cada tienda cobra en **su** cuenta de Stripe, conectada en Configuración › Pagos.
+
+```json
+{
+  "lines": [{ "variant_id": "…", "quantity": 1 }],
+  "email": "cliente@ejemplo.com",
+  "country": "ES",
+  "shipping_rate_id": "…",
+  "discount_codes": ["VERANO20"],
+  "note": "",
+  "custom_attributes": [{ "key": "regalo", "value": "sí" }],
+  "session_id": "… (el de POST /events, opcional)",
+  "success_url": "https://mitienda.com/gracias?checkout={CHECKOUT_ID}",
+  "cancel_url": "https://mitienda.com/carrito"
+}
+```
+
+- Cabecera `Idempotency-Key` recomendada: si se repite, devuelve el mismo checkout.
+- `{CHECKOUT_ID}` se sustituye en las dos URL. Tienen que ser `https` (o `localhost`) y de un origen permitido de la tienda.
+- Konpify calcula el total con la misma función que crea el pedido (precios, descuentos, envío e impuestos) y crea la sesión de Stripe Checkout con ese importe exacto. La tienda redirige al cliente a `checkout.url` (caduca a los 31 minutos).
+- Errores: `409 pagos_no_configurados` (la tienda no ha conectado Stripe), `422` con `discount_codes_rejected` si un código no vale, `422 envio_requerido` si falta la tarifa, `422 total_cero`, `404 no_encontrado` si un producto no está a la venta y `502` si Stripe falla.
+
+**El pedido nace del pago, no de la tienda.** Cuando Stripe confirma el cobro (webhook `checkout.session.completed`, o al consultar `GET /checkouts/{id}` al volver el cliente, o con la tarea diaria), Konpify crea el pedido como pagado, crea o reutiliza el cliente por email, guarda la dirección de envío que recogió Stripe y avisa con `orders/create` y `orders/paid`. Es idempotente: llegue por donde llegue, hay un solo pedido.
+
+- Si lo cobrado no coincide con el total del pedido, el pedido se crea igual con un aviso crítico en su cronología.
+- Si el pedido no se puede crear (p. ej. se agotó un producto mientras el cliente pagaba), el checkout queda **«Pagado sin pedido»** en Configuración › Pagos para crearlo a mano o reembolsarlo.
+- Los checkouts de una clave de prueba (`_test_`) crean pedidos de prueba: no cuentan los usos de los descuentos.
 
 ### Producto
 
