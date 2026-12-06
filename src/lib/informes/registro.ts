@@ -118,7 +118,7 @@ const ventas: Conjunto = {
       nullif(l.variant_title, 'Default Title') as variante, l.sku, nullif(l.vendor, '') as proveedor,
       nullif(p.product_type, '') as tipo_producto, l.quantity as cantidad,
       l.quantity * l.unit_price_cents as brutas, 0::bigint as envio, 0::bigint as impuestos, 0::bigint as impuestos_anadidos,
-      0::bigint as devoluciones,
+      0::bigint as devoluciones, -l.total_discount_cents as descuentos,
       case when v.cost_cents is null then null else l.quantity * v.cost_cents end as coste,
       case when v.cost_cents is null then null else l.quantity * l.unit_price_cents end as brutas_con_coste,
       o.source_name as canal, o.financial_status as estado_pago, o.shipping_address ->> 'country_code' as pais, o.tipo_cliente,
@@ -129,13 +129,13 @@ const ventas: Conjunto = {
     left join public.product_variants v on v.id = l.variant_id
     union all
     select 'pedido', o.processed_at, o.id, null, null, null, null, null, null, 0,
-      0, o.shipping_cents, o.tax_cents, case when o.taxes_included then 0 else o.tax_cents end, 0, null, null,
+      0, o.shipping_cents, o.tax_cents, case when o.taxes_included then 0 else o.tax_cents end, 0, -o.shipping_discount_cents, null, null,
       o.source_name, o.financial_status, o.shipping_address ->> 'country_code', o.tipo_cliente,
       o.customer_id, o.fuente_venta, o.nombre_fuente_venta
     from pedidos o
     union all
     select 'devolucion', r.processed_at, o.id, null, null, null, null, null, null, 0,
-      0, 0, 0, 0, -r.amount_cents, null, null,
+      0, 0, 0, 0, -r.amount_cents, 0, null, null,
       o.source_name, o.financial_status, o.shipping_address ->> 'country_code', o.tipo_cliente,
       o.customer_id, o.fuente_venta, o.nombre_fuente_venta
     from public.refunds r join pedidos o on o.id = r.order_id`,
@@ -149,10 +149,10 @@ const ventas: Conjunto = {
     },
     descuentos: {
       nombre: "Descuentos",
-      descripcion: "Konpify aún no tiene descuentos: siempre 0.",
-      formula: "0",
+      descripcion: "Lo rebajado por descuentos de producto, de pedido y de envío, en negativo.",
+      formula: "− Σ descuentos aplicados",
       formato: "dinero",
-      sql: "0",
+      sql: "sum(descuentos)",
     },
     devoluciones: {
       nombre: "Devoluciones",
@@ -166,7 +166,7 @@ const ventas: Conjunto = {
       descripcion: "Ventas brutas menos descuentos y devoluciones.",
       formula: "Ventas brutas − Descuentos + Devoluciones",
       formato: "dinero",
-      sql: "sum(brutas) + sum(devoluciones)",
+      sql: "sum(brutas) + sum(descuentos) + sum(devoluciones)",
     },
     envio: { nombre: "Gastos de envío", descripcion: "Lo cobrado por el envío.", formula: "Σ envío", formato: "dinero", sql: "sum(envio)" },
     impuestos: {
@@ -188,7 +188,7 @@ const ventas: Conjunto = {
       descripcion: "Lo que pagan los clientes: ventas netas más envío y los impuestos que se suman al precio.",
       formula: "Ventas netas + Gastos de envío + Impuestos no incluidos",
       formato: "dinero",
-      sql: "sum(brutas) + sum(devoluciones) + sum(envio) + sum(impuestos_anadidos)",
+      sql: "sum(brutas) + sum(descuentos) + sum(devoluciones) + sum(envio) + sum(impuestos_anadidos)",
     },
     pedidos: {
       nombre: "Pedidos",
@@ -209,7 +209,7 @@ const ventas: Conjunto = {
       descripcion: "Ventas brutas menos descuentos, entre el número de pedidos.",
       formula: "(Ventas brutas − Descuentos) ÷ Pedidos",
       formato: "dinero",
-      sql: div("sum(brutas)", "count(distinct pedido) filter (where fila <> 'devolucion')"),
+      sql: div("sum(brutas) + sum(descuentos)", "count(distinct pedido) filter (where fila <> 'devolucion')"),
     },
     clientes: {
       nombre: "Clientes con pedidos",
