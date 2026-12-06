@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test": "node --test --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"tests/**/*.test.mts\"",
     "build:comprobar": "KONPIFY_VISTA_PREVIA= KONPIFY_DIST_DIR=.next-build next build",
-    "simular": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/simular-trafico.mts"
+    "simular": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/simular-trafico.mts",
+    "db:migrar": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/db/migrar-remoto.mts"
   },
   "dependencies": {
     "@clerk/localizations": "^4.29.2",

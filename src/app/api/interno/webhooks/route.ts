@@ -3,8 +3,8 @@ import { entregarPendientes } from "@/lib/webhooks/entregar";
 
 /**
  * POST /api/interno/webhooks — entrega los avisos pendientes (reintentos).
- * Para una tarea programada (cron de Vercel o pg_cron de Supabase) con
- * `Authorization: Bearer <CRON_SECRET>`.
+ * Para una tarea programada con `Authorization: Bearer <CRON_SECRET>`.
+ * Vercel Cron llama con GET (ver vercel.json); el resto, con POST.
  */
 export async function POST(req: Request) {
   const esperado = process.env.CRON_SECRET;
@@ -16,3 +16,5 @@ export async function POST(req: Request) {
   if (!ok) return Response.json({ error: "No autorizado." }, { status: 401 });
   return Response.json(await entregarPendientes(100));
 }
+
+export const GET = POST;
