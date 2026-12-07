@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Pastilla } from "@/components/panel/pastilla";
 import { accionMasivaPedidos } from "@/lib/pedidos/acciones";
-import { ESTADO_PAGO, ESTADO_PREPARACION, ORIGEN } from "@/lib/pedidos/estados";
+import { ESTADO_PAGO, ESTADO_PREPARACION, METODO_PAGO, ORIGEN } from "@/lib/pedidos/estados";
 import { cn } from "@/lib/utils";
 
 export type FilaPedido = {
@@ -18,6 +18,7 @@ export type FilaPedido = {
   cliente: string | null;
   total: string;
   financial_status: string;
+  payment_method: string | null;
   fulfillment_status: string;
   cancelado: boolean;
   archivado: boolean;
@@ -131,6 +132,11 @@ export function TablaPedidos({ filas }: { filas: FilaPedido[] }) {
                 <td className="cifras px-2 py-2.5 text-right">{o.total}</td>
                 <td className="px-2 py-2.5">
                   <Pastilla tono={pago?.tono}>{pago?.texto ?? o.financial_status}</Pastilla>
+                  {o.payment_method && (
+                    <span className="mt-0.5 block text-[12px] whitespace-nowrap text-muted-foreground">
+                      {METODO_PAGO[o.payment_method] ?? o.payment_method}
+                    </span>
+                  )}
                 </td>
                 <td className="px-2 py-2.5">
                   {o.cancelado ? <Pastilla>Cancelado</Pastilla> : <Pastilla tono={prep?.tono}>{prep?.texto ?? o.fulfillment_status}</Pastilla>}

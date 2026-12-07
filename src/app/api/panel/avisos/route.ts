@@ -22,8 +22,8 @@ export async function GET(req: Request) {
     const [s] = await tx<{ sha256: string }[]>`select sha256 from public.store_order_sounds where store_id = ${tienda.id}`;
     const sonido = s?.sha256 ?? null;
     if (!desde) return { ahora, sonido, pedidos: [] };
-    const pedidos = await tx<{ id: string; name: string; total_cents: string; currency: string; test: boolean; cliente: string | null; creado: Date }[]>`
-      select o.id, o.name, o.total_cents, o.currency, o.test, o.created_at as creado,
+    const pedidos = await tx<{ id: string; name: string; total_cents: string; currency: string; test: boolean; payment_method: string | null; cliente: string | null; creado: Date }[]>`
+      select o.id, o.name, o.total_cents, o.currency, o.test, o.payment_method, o.created_at as creado,
              nullif(btrim(coalesce(c.first_name, '') || ' ' || coalesce(c.last_name, '')), '') as cliente
       from public.orders o
       left join public.customers c on c.id = o.customer_id
@@ -45,6 +45,7 @@ export async function GET(req: Request) {
         total_cents: Number(p.total_cents),
         moneda: p.currency,
         prueba: p.test,
+        metodo_pago: p.payment_method,
         cliente: p.cliente,
         creado: p.creado,
       })),

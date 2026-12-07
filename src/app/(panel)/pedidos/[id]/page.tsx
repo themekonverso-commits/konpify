@@ -10,7 +10,7 @@ import { Tarjeta } from "@/components/panel/tarjeta";
 import { formatoDinero } from "@/lib/catalogo/formato";
 import { PAISES } from "@/lib/clientes/esquemas";
 import { comoUsuario } from "@/lib/db/sesion";
-import { ESTADO_PAGO, ESTADO_PREPARACION, MOTIVOS_CANCELACION, ORIGEN } from "@/lib/pedidos/estados";
+import { ESTADO_PAGO, ESTADO_PREPARACION, METODO_PAGO, MOTIVOS_CANCELACION, ORIGEN } from "@/lib/pedidos/estados";
 import { tiendaActiva } from "@/lib/tiendas";
 import { AccionesPedido, FormComentario, FormNotas } from "./acciones-pedido";
 
@@ -49,6 +49,7 @@ type Pedido = {
   taxes_included: boolean;
   tax_lines: { title: string; rate: number; amount_cents: number }[];
   financial_status: string;
+  payment_method: string | null;
   fulfillment_status: string;
   cancelled_at: Date | null;
   cancel_reason: string | null;
@@ -122,6 +123,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
             <span className="text-muted-foreground">/</span>
             <h1 className="text-xl font-semibold tracking-tight">{o.name}</h1>
             <Pastilla tono={pago?.tono}>{pago?.texto}</Pastilla>
+            {o.payment_method && <Pastilla>{METODO_PAGO[o.payment_method] ?? o.payment_method}</Pastilla>}
             {cancelado ? <Pastilla tono="critico">Cancelado</Pastilla> : <Pastilla tono={prep?.tono}>{prep?.texto}</Pastilla>}
           </div>
           <p className="mt-1 text-[13px] text-muted-foreground">
@@ -227,6 +229,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
                 <dd className="cifras">{dinero(o.total_cents)}</dd>
               </div>
               <div className="mt-1 grid gap-1.5 border-t pt-2">
+                {o.payment_method && <Fila etiqueta="Método de pago" valor={METODO_PAGO[o.payment_method] ?? o.payment_method} />}
                 <Fila etiqueta="Pagado por el cliente" valor={dinero(recibido)} />
                 {reembolsado > 0 && <Fila etiqueta="Reembolsado" valor={`−${dinero(reembolsado)}`} />}
                 <Fila etiqueta="Neto" valor={dinero(recibido - reembolsado)} />

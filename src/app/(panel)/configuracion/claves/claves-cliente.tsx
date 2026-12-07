@@ -117,7 +117,7 @@ function FormClave({ alCerrar }: { alCerrar: () => void }) {
       <RadioGroup name="tipo" defaultValue="read" className="grid gap-2">
         {[
           { v: "read", t: "Lectura", d: "Catálogo y metacampos publicados. Apta para el navegador." },
-          { v: "server", t: "Servidor", d: "Crear checkouts y leer pedidos. Solo en el servidor de la tienda." },
+          { v: "server", t: "Servidor", d: "Crear checkouts y pedidos contra entrega, y leer pedidos. Solo en el servidor de la tienda." },
           { v: "mcp_read", t: "Asistente · solo consultar", d: "Claude (MCP) puede ver productos, pedidos, clientes, descuentos y ventas. No cambia nada." },
           { v: "mcp_write", t: "Asistente · consultar y actuar", d: "Además puede crear descuentos, ajustar existencias o anotar pedidos. Lo delicado pide tu confirmación." },
         ].map((o) => (

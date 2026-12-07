@@ -6,7 +6,7 @@ Para tiendas hechas con código que leen el catálogo de Konpify. Ejemplo comple
 
 - Cabecera `Authorization: Bearer <clave>` (o `X-Konpify-Key: <clave>`).
 - **Clave de lectura** (`kp_read_…`): catálogo publicado y metaobjetos. Se crea en **Configuración › Claves de API**. Guárdala en una variable de entorno (`KONPIFY_CLAVE_LECTURA`), nunca en el código.
-- **Clave de servidor** (`kp_srv_…`): checkouts y pedidos (bloque 6). Solo en el servidor de la tienda.
+- **Clave de servidor** (`kp_srv_…`): checkouts y pedidos. Solo en el servidor de la tienda. Alcances: `checkouts:write`, `orders:read`, `orders:write` y `customers:write`. Las claves de servidor creadas antes del 7-12-2026 no tienen `orders:write`: para crear pedidos contra entrega, crea una clave nueva.
 - Konpify guarda solo el SHA-256 de la clave. Si se pierde, se revoca y se crea otra.
 - Límite: 600 peticiones por minuto y clave (en memoria por instancia; en producción con varias instancias hará falta un almacén compartido).
 
@@ -43,6 +43,7 @@ Cada respuesta lleva `ETag`. Con `If-None-Match` devuelve **304** sin cuerpo. `C
 | `POST /cart` | Totales del carrito con descuentos, impuestos y tarifas de envío (ver abajo). `200 { cart }` |
 | `POST /checkouts` | **Clave de servidor** (`checkouts:write`). Crea el pago en Stripe (ver abajo). `201 { checkout: { id, status, url, expires_at, currency, total_cents, discount_cents, discount_codes } }` |
 | `GET /checkouts/{id}` | **Clave de servidor**. Estado del checkout y, si ya se pagó, su pedido: `{ checkout: { id, status, total_cents, amount_paid_cents, order } }` |
+| `POST /orders` | **Clave de servidor** (`orders:write`). Pedido contra entrega, en efectivo al recibirlo (ver abajo). `201 { order: { id, number, name, financial_status, payment_method, total_cents, … } }` |
 
 ### `POST /events` (analítica de sesiones)
 
@@ -140,6 +141,35 @@ Solo desde el servidor de la tienda, con una **clave de servidor** (`kp_srv_…`
 - Si lo cobrado no coincide con el total del pedido, el pedido se crea igual con un aviso crítico en su cronología.
 - Si el pedido no se puede crear (p. ej. se agotó un producto mientras el cliente pagaba), el checkout queda **«Pagado sin pedido»** en Configuración › Pagos para crearlo a mano o reembolsarlo.
 - Los checkouts de una clave de prueba (`_test_`) crean pedidos de prueba: no cuentan los usos de los descuentos.
+
+### `POST /orders` (contra entrega, en efectivo)
+
+Para tiendas que cobran al entregar. Solo desde el servidor de la tienda, con una **clave de servidor** que tenga `orders:write`. No pasa por Stripe: el pedido se crea al momento, **pendiente de pago**, con el método «Contra entrega · efectivo».
+
+```json
+{
+  "payment_method": "cash_on_delivery",
+  "lines": [{ "variant_id": "…", "quantity": 1 }],
+  "shipping_rate_id": "…",
+  "discount_codes": ["DOSVASOS5"],
+  "note": "Timbre 2B",
+  "custom_attributes": [{ "key": "nombre_vaso", "value": "Lucía" }],
+  "session_id": "… (el de POST /events, opcional)",
+  "customer": { "name": "Lucía Pérez", "phone": "+34 600 111 222", "email": "opcional@ejemplo.com" },
+  "shipping_address": {
+    "name": "Lucía Pérez", "address1": "Calle Feria 10", "address2": "2.º B",
+    "zip": "41003", "city": "Sevilla", "province": "Sevilla", "country": "ES", "phone": "+34 600 111 222"
+  }
+}
+```
+
+- Mismo cuerpo que `POST /checkouts` sin `success_url` ni `cancel_url`, más `payment_method`, `customer` y `shipping_address`. El país sale de `shipping_address.country` (o de `country` si no hay dirección).
+- Los teléfonos se guardan en formato internacional. Sin prefijo, se añade el del país (España, Colombia y México) si la longitud cuadra; si no, `422`.
+- Cabecera `Idempotency-Key` recomendada: si se repite, devuelve el mismo pedido con `200` en lugar de crear otro.
+- El total se calcula con la misma función que `POST /cart` y `POST /checkouts`: precios, descuentos, envío e impuestos coinciden con lo que enseñó el carrito.
+- El cliente se reutiliza por teléfono y, si no, por email; si no existe, se crea (sin consentimiento de marketing). Sus datos no se sobrescriben.
+- Se descuentan las existencias, se avisa con el webhook `orders/create` y el panel suena como con cualquier pedido nuevo. Cuando el repartidor cobra, la tienda pulsa **Marcar como pagado** en el pedido (eso dispara `orders/paid`).
+- Errores: `422 datos_no_validos` (cuerpo, teléfono o un producto sin existencias), `422 codigo_no_valido` si un código no vale, `422 envio_requerido` si el pedido necesita envío y falta `shipping_address` o `shipping_rate_id`, `422 total_cero`, `404 no_encontrado` si un producto no está a la venta y `403 sin_permiso` con una clave de lectura o una de servidor sin `orders:write`.
 
 ### Producto
 

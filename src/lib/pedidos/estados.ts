@@ -29,6 +29,11 @@ export const MOTIVOS_CANCELACION: Record<string, string> = {
   other: "Otro",
 };
 
+/** Método de pago fuera de la pasarela (null = el normal). */
+export const METODO_PAGO: Record<string, string> = {
+  cash_on_delivery: "Contra entrega · efectivo",
+};
+
 export const ORIGEN: Record<string, string> = {
   admin: "Panel",
   web: "Tienda online",

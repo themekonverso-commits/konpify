@@ -77,7 +77,7 @@ function cabecerasCors(req: Request, origenes: string[] | null): Record<string, 
   if (!origen || !origenes?.includes(origen)) return { Vary: "Origin" };
   return {
     "Access-Control-Allow-Origin": origen,
-    "Access-Control-Allow-Headers": "Authorization, X-Konpify-Key, Content-Type, If-None-Match",
+    "Access-Control-Allow-Headers": "Authorization, X-Konpify-Key, Content-Type, If-None-Match, Idempotency-Key",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Max-Age": "600",
     Vary: "Origin",
@@ -165,7 +165,7 @@ export function preflight(req: Request) {
     headers: origen
       ? {
           "Access-Control-Allow-Origin": origen,
-          "Access-Control-Allow-Headers": "Authorization, X-Konpify-Key, Content-Type, If-None-Match",
+          "Access-Control-Allow-Headers": "Authorization, X-Konpify-Key, Content-Type, If-None-Match, Idempotency-Key",
           "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
           "Access-Control-Max-Age": "600",
           Vary: "Origin",

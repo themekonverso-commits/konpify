@@ -4,6 +4,7 @@ import { BellRingIcon, XIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { METODO_PAGO } from "@/lib/pedidos/estados";
 import { Button } from "@/components/ui/button";
 import { formatoDinero } from "@/lib/catalogo/formato";
 import {
@@ -18,7 +19,7 @@ import {
   type PreferenciasAvisos,
 } from "@/lib/avisos/preferencias";
 
-type Pedido = { id: string; nombre: string; total_cents: number; moneda: string; prueba: boolean; cliente: string | null; creado: string };
+type Pedido = { id: string; nombre: string; total_cents: number; moneda: string; prueba: boolean; metodo_pago?: string | null; cliente: string | null; creado: string };
 type Respuesta = { tienda: string; ahora: string; sonido: string | null; pedidos: Pedido[]; locale: string };
 
 const INTERVALO = 10_000;
@@ -118,8 +119,8 @@ export function AvisadorPedidos() {
       const uno = pedidos.length === 1 ? pedidos[0] : null;
       const titulo = uno ? `Nuevo pedido ${uno.nombre}` : `${pedidos.length} pedidos nuevos`;
       const cuerpo = uno
-        ? [uno.cliente, dinero(uno), uno.prueba ? "de prueba" : null].filter(Boolean).join(" · ")
-        : pedidos.slice(0, 4).map((p) => `${p.nombre} · ${dinero(p)}`).join("\n");
+        ? [uno.cliente, dinero(uno), uno.metodo_pago ? METODO_PAGO[uno.metodo_pago] ?? null : null, uno.prueba ? "de prueba" : null].filter(Boolean).join(" · ")
+        : pedidos.slice(0, 4).map((p) => `${p.nombre} · ${dinero(p)}${p.metodo_pago ? " · efectivo" : ""}`).join("\n");
       const ruta = uno ? `/pedidos/${uno.id}` : "/pedidos";
 
       guardarPendientes(leerPendientes() + pedidos.length);

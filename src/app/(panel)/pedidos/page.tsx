@@ -50,6 +50,7 @@ type Fila = {
   cliente: string | null;
   total_cents: string;
   financial_status: string;
+  payment_method: string | null;
   fulfillment_status: string;
   cancelled_at: Date | null;
   closed_at: Date | null;
@@ -69,7 +70,7 @@ async function Lista({ searchParams }: { searchParams: Params }) {
 
   const filas = await comoUsuario(
     (tx) => tx<Fila[]>`
-      select o.id, o.name, o.processed_at, o.total_cents, o.financial_status, o.fulfillment_status, o.cancelled_at, o.closed_at, o.source_name,
+      select o.id, o.name, o.processed_at, o.total_cents, o.financial_status, o.payment_method, o.fulfillment_status, o.cancelled_at, o.closed_at, o.source_name,
         coalesce(nullif(btrim(c.first_name || ' ' || c.last_name), ''), c.email, o.email, nullif(btrim(concat(o.shipping_address ->> 'first_name', ' ', o.shipping_address ->> 'last_name')), '')) as cliente,
         (select coalesce(sum(quantity), 0)::int from public.order_line_items l where l.order_id = o.id) as articulos
       from public.orders o left join public.customers c on c.id = o.customer_id
@@ -159,6 +160,7 @@ async function Lista({ searchParams }: { searchParams: Params }) {
             cliente: o.cliente,
             total: formatoDinero(Number(o.total_cents), tienda.currency, tienda.locale),
             financial_status: o.financial_status,
+            payment_method: o.payment_method,
             fulfillment_status: o.fulfillment_status,
             cancelado: o.cancelled_at !== null,
             archivado: o.closed_at !== null && o.cancelled_at === null,
