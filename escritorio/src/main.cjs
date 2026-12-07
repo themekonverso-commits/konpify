@@ -3,14 +3,17 @@
 // de la tienda. Lo propio de la app: ventana, menús, enlaces externos, sin conexión, actualizaciones
 // y los avisos de pedidos (notificación nativa, contador en el icono y seguir abierta al cerrar).
 const { app, BrowserWindow, Menu, shell, session, dialog, ipcMain, Notification, Tray, nativeImage } = require("electron");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { prepararActualizaciones, buscarActualizaciones } = require("./actualizaciones.cjs");
 
 const URL_PANEL = (!app.isPackaged && process.env.KONPIFY_URL) || "https://konpify.vercel.app";
 const ORIGEN_PANEL = new URL(URL_PANEL).origin;
+const PROTOCOLO = "konpify";
 
-// Hosts que pueden abrirse dentro de la ventana: el panel y el inicio de sesión (Clerk y Google).
+// Hosts que pueden abrirse dentro de la ventana: el panel y el inicio de sesión de Clerk. Google
+// no: no deja iniciar sesión en navegadores integrados, así que se hace en el del sistema.
 // Todo lo demás se abre en el navegador del sistema.
 function permitidoDentro(url) {
   let u;
@@ -24,7 +27,6 @@ function permitidoDentro(url) {
   return (
     u.hostname.endsWith(".clerk.accounts.dev") ||
     u.hostname.endsWith(".accounts.dev") ||
-    u.hostname === "accounts.google.com" ||
     /^(clerk|accounts)\./.test(u.hostname)
   );
 }
@@ -133,6 +135,21 @@ function crearVentana() {
     return { action: "deny" };
   });
   const vigilar = (evento, url) => {
+    if (esInicioGoogle(url)) {
+      // «Continuar con Google» de Clerk: se hace en el navegador del sistema.
+      evento.preventDefault();
+      iniciarAccesoNavegador();
+      // Clerk se queda «cargando» con la navegación cortada: se recarga la pantalla de acceso limpia.
+      const actual = (() => {
+        try {
+          return new URL(wc.getURL()).pathname;
+        } catch {
+          return "/acceso";
+        }
+      })();
+      wc.loadURL(`${ORIGEN_PANEL}${actual.startsWith("/registro") ? "/registro" : "/acceso"}?navegador=abierto`);
+      return;
+    }
     if (!permitidoDentro(url)) {
       evento.preventDefault();
       abrirFuera(url);
@@ -148,6 +165,53 @@ function crearVentana() {
   });
 
   wc.loadURL(URL_PANEL);
+}
+
+// Inicio de sesión en el navegador del sistema ---------------------------------------------
+// Patrón PKCE: la app guarda un secreto (verificador) y manda al navegador solo su SHA-256. Tras
+// iniciar sesión, el navegador abre konpify://acceso?codigo=…, y la ventana canjea el código con el
+// secreto (/acceso/escritorio/canjear). Quien intercepte el enlace no tiene el secreto.
+let accesoPendiente = null; // { verificador, creado }
+const VIGENCIA_ACCESO_MS = 15 * 60 * 1000;
+const FORMATO_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+function esInicioGoogle(url) {
+  try {
+    return new URL(url).hostname === "accounts.google.com";
+  } catch {
+    return false;
+  }
+}
+
+function iniciarAccesoNavegador() {
+  const verificador = crypto.randomBytes(32).toString("base64url");
+  const reto = crypto.createHash("sha256").update(verificador).digest("base64url");
+  accesoPendiente = { verificador, creado: Date.now() };
+  shell.openExternal(`${ORIGEN_PANEL}/acceso/escritorio?reto=${reto}`);
+}
+
+function abrirEnlaceApp(enlace) {
+  let u;
+  try {
+    u = new URL(enlace);
+  } catch {
+    return;
+  }
+  if (u.protocol !== `${PROTOCOLO}:`) return;
+  mostrarVentana();
+  if (u.hostname !== "acceso") return;
+  const codigo = u.searchParams.get("codigo") ?? "";
+  const pendiente = accesoPendiente;
+  accesoPendiente = null;
+  if (!FORMATO_TOKEN.test(codigo) || !pendiente || Date.now() - pendiente.creado > VIGENCIA_ACCESO_MS) {
+    dialog.showMessageBox({
+      type: "info",
+      message: "Vuelve a iniciar sesión desde la app",
+      detail: "Este enlace no corresponde a un inicio de sesión abierto en esta app o ha caducado. Pulsa «Iniciar sesión en el navegador» otra vez.",
+    });
+    return;
+  }
+  ventana?.webContents.loadURL(`${ORIGEN_PANEL}/acceso/escritorio/canjear#codigo=${codigo}&verificador=${pendiente.verificador}`);
 }
 
 // Avisos de pedidos (desde el panel, por el preload) ------------------------------------------
@@ -183,6 +247,10 @@ function prepararAvisos() {
     n.on("close", soltar);
     n.show();
     if (ventana && !ventana.isFocused()) ventana.flashFrame(true);
+  });
+
+  ipcMain.on("konpify:acceso-navegador", (evento) => {
+    if (delPanel(evento)) iniciarAccesoNavegador();
   });
 
   ipcMain.on("konpify:contador", (evento, valor) => {
@@ -288,11 +356,29 @@ function crearMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(plantilla));
 }
 
-// Una sola instancia: si se abre otra, se enfoca la que ya está.
+// Enlaces konpify:// (vuelta del inicio de sesión en el navegador). En desarrollo se registra el
+// Electron de node_modules con la ruta del proyecto.
+if (app.isPackaged) app.setAsDefaultProtocolClient(PROTOCOLO);
+else app.setAsDefaultProtocolClient(PROTOCOLO, process.execPath, [path.resolve(process.argv[1] ?? ".")]);
+
+let enlacePendiente = null;
+const enlaceDeArgs = (args) => args.find((a) => typeof a === "string" && a.startsWith(`${PROTOCOLO}://`)) ?? null;
+// Mac: llega por open-url (también con la app cerrada, antes de estar lista).
+app.on("open-url", (evento, enlace) => {
+  evento.preventDefault();
+  if (app.isReady()) abrirEnlaceApp(enlace);
+  else enlacePendiente = enlace;
+});
+
+// Una sola instancia: si se abre otra, se enfoca la que ya está (en Windows trae el enlace en argv).
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", mostrarVentana);
+  app.on("second-instance", (_evento, args) => {
+    const enlace = enlaceDeArgs(args);
+    if (enlace) abrirEnlaceApp(enlace);
+    else mostrarVentana();
+  });
   app.on("before-quit", () => {
     saliendo = true;
   });
@@ -315,6 +401,11 @@ if (!app.requestSingleInstanceLock()) {
 
     // Mac: clic en el icono del Dock con la ventana oculta.
     app.on("activate", mostrarVentana);
+
+    // La app se abrió con un enlace konpify:// (Windows: en argv; Mac: open-url antes de estar lista).
+    const inicial = enlacePendiente ?? enlaceDeArgs(process.argv);
+    enlacePendiente = null;
+    if (inicial) abrirEnlaceApp(inicial);
   });
 
   app.on("window-all-closed", () => {

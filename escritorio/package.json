@@ -1,7 +1,7 @@
 {
   "name": "konpify-escritorio",
   "productName": "Konpify",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Konpify para Mac y Windows",
   "author": "Konverso",
   "private": true,
@@ -27,6 +27,7 @@
     "directories": { "output": "dist", "buildResources": "build" },
     "files": ["src/**/*", "package.json"],
     "afterPack": "scripts/firmar-adhoc.cjs",
+    "protocols": [{ "name": "Konpify", "schemes": ["konpify"] }],
     "mac": {
       "category": "public.app-category.business",
       "target": [

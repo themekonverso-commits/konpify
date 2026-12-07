@@ -21,7 +21,8 @@ const conClerk = clerkMiddleware(async (auth, request) => {
     if (ruta !== "/") destino.searchParams.set("siguiente", ruta);
     return NextResponse.redirect(destino);
   }
-  if (userId && publica) return NextResponse.redirect(new URL("/", request.url));
+  // /acceso/escritorio se usa con la sesión ya abierta (pasa la sesión del navegador a la app).
+  if (userId && publica && !request.nextUrl.pathname.startsWith("/acceso/escritorio")) return NextResponse.redirect(new URL("/", request.url));
   return NextResponse.next();
 });
 

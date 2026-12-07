@@ -52,3 +52,13 @@ Sin Apple Developer ID, `scripts/firmar-adhoc.cjs` (afterPack) firma la app ad h
 macOS dice que la app descargada está «dañada» y no deja abrirla. Con la firma ad hoc, la primera vez
 sale «no se puede verificar el desarrollador» y se abre en Ajustes del Sistema › Privacidad y
 seguridad › Abrir igualmente. Con certificado de Apple se sustituye por la firma y notarización reales.
+
+## Iniciar sesión con Google
+
+Google no deja iniciar sesión dentro de navegadores integrados. La app corta la navegación a
+`accounts.google.com` y abre el navegador del sistema en `/acceso/escritorio?reto=…` (también con el
+botón «Iniciar sesión en el navegador» de /acceso y /registro). Tras entrar, la página devuelve la
+sesión con `konpify://acceso?codigo=…` (protocolo registrado en `build.protocols` y con
+`setAsDefaultProtocolClient`) y la ventana la canjea en `/acceso/escritorio/canjear`. El código solo
+sirve con el verificador que guarda la app en memoria (PKCE): si la app se cierra a medias, hay que
+volver a pulsar el botón.

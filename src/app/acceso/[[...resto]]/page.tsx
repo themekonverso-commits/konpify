@@ -2,6 +2,7 @@ import { SignIn } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AvisoEscritorio } from "@/components/auth/aviso-escritorio";
 import { EsqueletoClerk, MarcoAcceso } from "@/components/auth/marco-acceso";
 import { Button } from "@/components/ui/button";
 import { clerkConfigurado, vistaPreviaActiva } from "@/lib/entorno";
@@ -12,6 +13,7 @@ export default function Acceso() {
   if (clerkConfigurado()) {
     return (
       <MarcoAcceso>
+        <AvisoEscritorio />
         <Suspense fallback={<EsqueletoClerk />}>
           <SignIn path="/acceso" routing="path" signUpUrl="/registro" />
         </Suspense>
