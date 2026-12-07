@@ -47,7 +47,7 @@
       "language": "3082"
     },
     "publish": [
-      { "provider": "github", "owner": "themekonverso-commits", "repo": "konpify-escritorio", "releaseType": "release" }
+      { "provider": "github", "owner": "themekonverso-commits", "repo": "konpify", "releaseType": "release", "tagNamePrefix": "escritorio-v" }
     ]
   }
 }

@@ -26,17 +26,11 @@ npm run build:mac      # dmg + zip en dist/ (arm64 y x64), sin firma
 
 ## Publicar una versión
 
-Las actualizaciones se descargan de un **repositorio público solo para instaladores**, `themekonverso-commits/konpify-escritorio`. El código sigue en el repositorio privado, y la app no lleva tokens.
+Las actualizaciones se descargan de las releases del repositorio **público** `themekonverso-commits/konpify`, con etiquetas `escritorio-vX.Y.Z` (`tagNamePrefix` en `package.json`). La app no lleva tokens.
 
 1. Sube `version` en `escritorio/package.json` (p. ej. `0.2.0`) y haz commit.
 2. Crea la etiqueta `escritorio-v0.2.0` y súbela.
-3. El flujo `.github/workflows/escritorio.yml` construye Mac (dmg y zip, arm64 y x64) y Windows (instalador NSIS x64) y los publica como release en `konpify-escritorio`, con los `latest*.yml` que leen las apps instaladas.
-
-**Configuración inicial (la hace el dueño de la cuenta de GitHub):**
-
-- Crear el repositorio público `konpify-escritorio`, vacío.
-- Crear un token *fine-grained* con «Contents: Read and write» solo sobre ese repositorio.
-- Guardarlo como secreto `RELEASES_TOKEN` en el repositorio `konpify`.
+3. El flujo `.github/workflows/escritorio.yml` construye Mac (dmg y zip, arm64 y x64) y Windows (instalador NSIS x64) y los publica en la release de esa etiqueta, con los `latest*.yml` que leen las apps instaladas. Usa el `GITHUB_TOKEN` del flujo: no hace falta configurar ningún secreto.
 
 ## Firma (pendiente de decidir)
 

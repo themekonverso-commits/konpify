@@ -1,22 +1,32 @@
 # App de escritorio (Electron): construye los instaladores de Mac y Windows y los publica como
-# release en el repositorio PÚBLICO themekonverso-commits/konpify-escritorio, de donde la app
-# descarga sus actualizaciones (este repositorio es privado y la app no debe llevar tokens).
+# release de este repositorio (público), de donde la app descarga sus actualizaciones sin tokens.
 #
-# Se lanza al subir una etiqueta escritorio-vX.Y.Z (tiene que coincidir con escritorio/package.json)
-# o a mano desde Actions. Necesita el secreto RELEASES_TOKEN: un token de GitHub con permiso
-# «Contents: Read and write» SOLO sobre konpify-escritorio.
+# Se lanza al subir una etiqueta escritorio-vX.Y.Z, que tiene que coincidir con escritorio/package.json.
+# Usa el GITHUB_TOKEN del propio flujo: no hace falta ningún secreto.
 name: Escritorio
 
 on:
   push:
     tags: ["escritorio-v*"]
-  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
+  # Crea la release una sola vez, para que Mac y Windows suban a la misma sin pisarse.
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Crear la release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Konpify escritorio ${GITHUB_REF_NAME#escritorio-v}" \
+              --notes "Instaladores de la app de escritorio de Konpify para Mac y Windows."
+
   construir:
+    needs: release
     strategy:
       fail-fast: false
       matrix:
@@ -33,7 +43,6 @@ jobs:
           cache: npm
           cache-dependency-path: escritorio/package-lock.json
       - name: Comprobar que la etiqueta coincide con la versión
-        if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         run: |
           version=$(node -p "require('./package.json').version")
@@ -41,7 +50,7 @@ jobs:
       - run: npm ci
       - name: Construir y publicar
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Sin certificados todavía: Mac sin firma de Apple y Windows sin firma de código.
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npx electron-builder --publish always

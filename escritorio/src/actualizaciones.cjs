@@ -1,4 +1,4 @@
-// Actualizaciones desde GitHub Releases (repositorio público konpify-escritorio).
+// Actualizaciones desde GitHub Releases del repositorio público konpify (etiquetas escritorio-vX.Y.Z).
 //  * Windows: se descargan solas y se instalan al reiniciar (pregunta antes).
 //  * Mac: sin firma de Apple (Developer ID) macOS no deja instalar la actualización en segundo
 //    plano, así que se avisa y se abre la página de descarga. Con firma, basta con poner
@@ -7,7 +7,7 @@ const { app, shell } = require("electron");
 const { autoUpdater } = require("electron-updater");
 
 const MAC_FIRMADA = false;
-const PAGINA_DESCARGAS = "https://github.com/themekonverso-commits/konpify-escritorio/releases/latest";
+const PAGINA_DESCARGAS = "https://github.com/themekonverso-commits/konpify/releases/latest";
 const CADA = 6 * 60 * 60 * 1000;
 
 let manual = false;
