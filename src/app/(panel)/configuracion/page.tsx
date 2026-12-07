@@ -12,6 +12,7 @@ const SECCIONES = [
   { titulo: "Webhooks", descripcion: "Avisos a tu tienda cuando cambia el catálogo o entra un pedido.", bloque: "4", href: "/configuracion/webhooks" },
   { titulo: "Envío e impuestos", descripcion: "Tarifas de envío y tipos de IVA.", bloque: "5", href: "/configuracion/envio" },
   { titulo: "Pagos", descripcion: "Tu cuenta de Stripe para cobrar los checkouts, con la clave cifrada en el servidor.", bloque: "6", href: "/configuracion/pagos" },
+  { titulo: "Notificaciones", descripcion: "Sonido y aviso en este ordenador cada vez que entra un pedido.", href: "/configuracion/notificaciones" },
 ];
 
 export default function Configuracion() {
@@ -25,9 +26,11 @@ export default function Configuracion() {
                 <p className="text-sm font-medium">{s.titulo}</p>
                 <p className="mt-0.5 text-[13px] text-muted-foreground">{s.descripcion}</p>
               </div>
-              <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
-                Bloque {s.bloque}
-              </span>
+              {"bloque" in s && (
+                <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
+                  Bloque {s.bloque}
+                </span>
+              )}
               {s.href && <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden />}
             </>
           );

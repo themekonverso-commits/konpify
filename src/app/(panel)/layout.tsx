@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { LogoKonpify } from "@/components/marca/logo";
+import { AvisadorPedidos } from "@/components/panel/avisador-pedidos";
 import { AvisoVistaPrevia } from "@/components/panel/aviso-vista-previa";
 import { MenuUsuario, MenuUsuarioEsqueleto } from "@/components/panel/menu-usuario";
 import { BarraLateral, BarraLateralEstatica } from "@/components/panel/navegacion";
@@ -29,6 +30,7 @@ export default function LayoutPanel({ children }: { children: ReactNode }) {
         Saltar al contenido
       </a>
       <AvisoVistaPrevia />
+      <AvisadorPedidos />
 
       <header className="sticky top-0 z-30 flex h-14 print:hidden shrink-0 items-center gap-2 bg-sidebar px-2 md:px-4">
         <NavegacionMovil pie={selector} />

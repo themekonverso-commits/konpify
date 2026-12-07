@@ -24,6 +24,15 @@ npm run build:mac      # dmg + zip en dist/ (arm64 y x64), sin firma
 
 `KONPIFY_URL` solo se respeta sin empaquetar: la app instalada siempre abre producción.
 
+## Avisos de pedidos
+
+- El panel (`src/components/panel/avisador-pedidos.tsx`) consulta cada 10 s `/api/panel/avisos` y, cuando entra un pedido por la tienda (web o API), suena `public/sonidos/pedido.mp3` y avisa.
+- En la app, el panel usa el puente de `src/preload.cjs` (`window.konpifyEscritorio`, solo `notificar` y `contador`). El proceso principal comprueba que la llamada viene del panel y valida los datos: notificación nativa sin sonido del sistema (suena el del panel), que al pulsarla abre el pedido, y número en el Dock (Mac) o marca en la barra de tareas (Windows).
+- La ventana no se frena en segundo plano (`backgroundThrottling: false`) y el sonido no necesita un clic previo (`autoplayPolicy`).
+- Al cerrar la ventana, la app sigue abierta para seguir avisando: en Mac en el Dock y en Windows junto al reloj (bandeja, con «Abrir», «Ver pedidos» y «Salir»). La primera vez lo explica con una notificación. «Salir» (⌘Q) la cierra del todo.
+- Menú: «Abrir al iniciar el Mac / Windows».
+- Probado el 2026-12-07 contra una página local con el mismo puente: sonido sin clic, contador en el Dock, cerrar oculta la ventana, el Dock la reabre y «Salir» cierra.
+
 ## Publicar una versión
 
 Las actualizaciones se descargan de las releases del repositorio **público** `themekonverso-commits/konpify`, con etiquetas `escritorio-vX.Y.Z` (`tagNamePrefix` en `package.json`). La app no lleva tokens.
