@@ -3,10 +3,7 @@ import "server-only";
 import { z } from "zod";
 import { ErrorApi } from "@/lib/api/http";
 import { comoServicio } from "@/lib/db/contextos";
-import { telefonoE164 } from "./telefono";
-
-const texto = (max: number, campo: string) =>
-  z.string({ error: `Falta ${campo}.` }).trim().min(1, { error: `Falta ${campo}.` }).max(max, { error: `${campo} es demasiado largo.` });
+import { esquemaClienteApi, esquemaDireccionApi, normalizarCliente } from "./datos-cliente";
 
 export const esquemaPedidoContraEntrega = z.object({
   payment_method: z.literal("cash_on_delivery", { error: "payment_method tiene que ser «cash_on_delivery»." }),
@@ -20,23 +17,8 @@ export const esquemaPedidoContraEntrega = z.object({
   note: z.string().max(5000).optional(),
   custom_attributes: z.array(z.object({ key: z.string().min(1).max(100), value: z.string().max(1000) })).max(30).optional(),
   session_id: z.uuid().optional().describe("El session_id de POST /events, para atribuir la venta."),
-  customer: z.object({
-    name: texto(200, "customer.name"),
-    phone: texto(30, "customer.phone"),
-    email: z.email({ error: "customer.email no es válido." }).max(254).optional(),
-  }),
-  shipping_address: z
-    .object({
-      name: texto(200, "shipping_address.name"),
-      address1: texto(255, "shipping_address.address1"),
-      address2: z.string().trim().max(255).optional(),
-      zip: texto(20, "shipping_address.zip"),
-      city: texto(100, "shipping_address.city"),
-      province: z.string().trim().max(100).optional(),
-      country: z.string().regex(/^[A-Za-z]{2}$/, { error: "shipping_address.country tiene que ser un código ISO de 2 letras." }),
-      phone: texto(30, "shipping_address.phone"),
-    })
-    .optional(),
+  customer: esquemaClienteApi,
+  shipping_address: esquemaDireccionApi.optional(),
 });
 
 export type EntradaPedidoContraEntrega = z.infer<typeof esquemaPedidoContraEntrega>;
@@ -87,14 +69,7 @@ export async function crearPedidoContraEntrega(
   }
 
   const pais = (e.shipping_address?.country ?? e.country)?.toUpperCase() ?? null;
-  const telefono = telefonoE164(e.customer.phone, pais);
-  if (!telefono) {
-    throw new ErrorApi(422, "datos_no_validos", "customer.phone no es un teléfono válido: usa el prefijo internacional (+34 600 000 000).");
-  }
-  const telefonoEnvio = e.shipping_address ? telefonoE164(e.shipping_address.phone, pais) : null;
-  if (e.shipping_address && !telefonoEnvio) {
-    throw new ErrorApi(422, "datos_no_validos", "shipping_address.phone no es un teléfono válido: usa el prefijo internacional (+34 600 000 000).");
-  }
+  const datos = normalizarCliente(e.customer, e.shipping_address, pais);
 
   const codigos = [...new Set((e.discount_codes ?? []).map((c) => c.toUpperCase()))];
   let calculo: { requires_shipping: boolean; total_cents: number; discount_codes_rejected: { code: string; reason: string }[] };
@@ -123,8 +98,8 @@ export async function crearPedidoContraEntrega(
     note: e.note ?? "",
     custom_attributes: e.custom_attributes ?? [],
     session_id: e.session_id ?? null,
-    customer: { name: e.customer.name, phone: telefono, email: e.customer.email ?? null },
-    shipping_address: e.shipping_address ? { ...e.shipping_address, country: pais, phone: telefonoEnvio } : null,
+    customer: datos.customer,
+    shipping_address: datos.shipping_address,
   };
   let id: string;
   try {

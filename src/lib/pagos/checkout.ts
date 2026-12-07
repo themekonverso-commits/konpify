@@ -4,6 +4,7 @@ import type Stripe from "stripe";
 import { z } from "zod";
 import { ErrorApi } from "@/lib/api/http";
 import { comoServicio } from "@/lib/db/contextos";
+import { esquemaClienteApi, esquemaDireccionApi, normalizarCliente } from "@/lib/pedidos/datos-cliente";
 import { mensajeStripe, proveedorDeTienda, sincronizarCheckout } from "./stripe";
 
 export const esquemaCheckout = z.object({
@@ -18,6 +19,8 @@ export const esquemaCheckout = z.object({
   note: z.string().max(5000).optional(),
   custom_attributes: z.array(z.object({ key: z.string().min(1).max(100), value: z.string().max(1000) })).max(30).optional(),
   session_id: z.uuid().optional().describe("El session_id de POST /events, para atribuir la venta."),
+  customer: esquemaClienteApi.optional().describe("Nombre y teléfono (y email) del cliente: se guardan en el pedido y en el cliente."),
+  shipping_address: esquemaDireccionApi.optional().describe("Si la tienda ya la pidió, Stripe no la vuelve a pedir."),
   success_url: z.url({ error: "success_url no es una URL válida." }).max(2000),
   cancel_url: z.url({ error: "cancel_url no es una URL válida." }).max(2000),
 });
@@ -80,13 +83,15 @@ export async function crearCheckout(tienda: string, e: EntradaCheckout, idempote
   }
 
   const codigos = [...new Set((e.discount_codes ?? []).map((c) => c.toUpperCase()))];
-  const pais = e.country?.toUpperCase() ?? null;
+  const pais = (e.shipping_address?.country ?? e.country)?.toUpperCase() ?? null;
+  const datos = normalizarCliente(e.customer, e.shipping_address, pais);
+  const email = e.email ?? datos.customer?.email ?? null;
   let calculo: Calculo;
   try {
     [{ r: calculo }] = await comoServicio(
       (tx) => tx<{ r: Calculo }[]>`
         select privado.calcular_checkout(${tienda}, ${JSON.stringify(e.lines)}::text::jsonb, ${e.shipping_rate_id ?? null}, ${pais},
-          ${codigos}::text[], ${e.email ?? null}) as r`,
+          ${codigos}::text[], ${email}) as r`,
     );
   } catch (error) {
     errorDeBase(error);
@@ -103,10 +108,11 @@ export async function crearCheckout(tienda: string, e: EntradaCheckout, idempote
   const [{ id }] = await comoServicio(
     (tx) => tx<{ id: string }[]>`
       insert into public.checkouts (store_id, mode, lines, discount_codes, shipping_rate_id, country, email, note, custom_attributes,
-        storefront_session_id, currency, expected_total_cents, calculation, idempotency_key)
+        storefront_session_id, currency, expected_total_cents, calculation, idempotency_key, customer, shipping_address)
       values (${tienda}, ${proveedor.modo}, ${JSON.stringify(e.lines)}::text::jsonb, ${calculo.discount_codes}::text[], ${e.shipping_rate_id ?? null},
-        ${pais}, ${e.email ?? null}, ${e.note ?? ""}, ${JSON.stringify(e.custom_attributes ?? [])}::text::jsonb, ${e.session_id ?? null},
-        ${calculo.currency}, ${calculo.total_cents}, ${JSON.stringify(calculo)}::text::jsonb, ${idempotencia})
+        ${pais}, ${email}, ${e.note ?? ""}, ${JSON.stringify(e.custom_attributes ?? [])}::text::jsonb, ${e.session_id ?? null},
+        ${calculo.currency}, ${calculo.total_cents}, ${JSON.stringify(calculo)}::text::jsonb, ${idempotencia},
+        ${datos.customer ? JSON.stringify(datos.customer) : null}::text::jsonb, ${datos.shipping_address ? JSON.stringify(datos.shipping_address) : null}::text::jsonb)
       returning id`,
   );
 
@@ -123,6 +129,11 @@ export async function crearCheckout(tienda: string, e: EntradaCheckout, idempote
         },
       },
     }));
+    // Con la dirección de la tienda, Stripe no pide ninguna: el envío va como una línea más del pago.
+    const envioNeto = calculo.shipping_cents - calculo.shipping_discount_cents;
+    if (calculo.requires_shipping && datos.shipping_address && envioNeto > 0) {
+      lineas.push({ quantity: 1, price_data: { currency: moneda, unit_amount: envioNeto, product_data: { name: (calculo.shipping_title ?? "Envío").slice(0, 250) } } });
+    }
     if (!calculo.taxes_included && calculo.tax_cents > 0) {
       const t = calculo.tax_lines[0];
       lineas.push({
@@ -153,7 +164,7 @@ export async function crearCheckout(tienda: string, e: EntradaCheckout, idempote
         mode: "payment",
         line_items: lineas,
         ...(cupon ? { discounts: [{ coupon: cupon }] } : {}),
-        ...(calculo.requires_shipping
+        ...(calculo.requires_shipping && !datos.shipping_address
           ? {
               shipping_address_collection: { allowed_countries: [pais as Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry] },
               shipping_options: [
@@ -167,7 +178,7 @@ export async function crearCheckout(tienda: string, e: EntradaCheckout, idempote
               ],
             }
           : {}),
-        ...(e.email ? { customer_email: e.email } : {}),
+        ...(email ? { customer_email: email } : {}),
         client_reference_id: id,
         metadata: { konpify_checkout_id: id, konpify_store_id: tienda },
         payment_intent_data: { metadata: { konpify_checkout_id: id, konpify_store_id: tienda } },

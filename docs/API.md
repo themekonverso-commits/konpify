@@ -126,17 +126,24 @@ Solo desde el servidor de la tienda, con una **clave de servidor** (`kp_srv_…`
   "note": "",
   "custom_attributes": [{ "key": "regalo", "value": "sí" }],
   "session_id": "… (el de POST /events, opcional)",
+  "customer": { "name": "Lucía Pérez", "phone": "+34 600 111 222", "email": "opcional@ejemplo.com" },
+  "shipping_address": {
+    "name": "Lucía Pérez", "address1": "Calle Feria 10", "address2": "2.º B",
+    "zip": "41003", "city": "Sevilla", "province": "Sevilla", "country": "ES", "phone": "+34 600 111 222"
+  },
   "success_url": "https://mitienda.com/gracias?checkout={CHECKOUT_ID}",
   "cancel_url": "https://mitienda.com/carrito"
 }
 ```
 
 - Cabecera `Idempotency-Key` recomendada: si se repite, devuelve el mismo checkout.
+- `customer` y `shipping_address` son opcionales y tienen la misma forma que en `POST /orders`. Si la tienda ya pidió la dirección, la manda en `shipping_address`: **Stripe no la vuelve a pedir** (el envío aparece como una línea más del pago) y el pedido se crea con esa dirección. Sin `shipping_address`, Stripe la pide como antes. El país sale de `shipping_address.country` (o de `country`).
+- El nombre y el teléfono de `customer` se guardan en el pedido y en el cliente. A un cliente que ya existe solo se le rellenan los datos que le falten. `customer.email` se usa si no mandas `email`, y rellena el email de la página de pago.
 - `{CHECKOUT_ID}` se sustituye en las dos URL. Tienen que ser `https` (o `localhost`) y de un origen permitido de la tienda.
 - Konpify calcula el total con la misma función que crea el pedido (precios, descuentos, envío e impuestos) y crea la sesión de Stripe Checkout con ese importe exacto. La tienda redirige al cliente a `checkout.url` (caduca a los 31 minutos).
 - Errores: `409 pagos_no_configurados` (la tienda no ha conectado Stripe), `422` con `discount_codes_rejected` si un código no vale, `422 envio_requerido` si falta la tarifa, `422 total_cero`, `404 no_encontrado` si un producto no está a la venta y `502` si Stripe falla.
 
-**El pedido nace del pago, no de la tienda.** Cuando Stripe confirma el cobro (webhook `checkout.session.completed`, o al consultar `GET /checkouts/{id}` al volver el cliente, o con la tarea diaria), Konpify crea el pedido como pagado, crea o reutiliza el cliente por email, guarda la dirección de envío que recogió Stripe y avisa con `orders/create` y `orders/paid`. Es idempotente: llegue por donde llegue, hay un solo pedido.
+**El pedido nace del pago, no de la tienda.** Cuando Stripe confirma el cobro (webhook `checkout.session.completed`, o al consultar `GET /checkouts/{id}` al volver el cliente, o con la tarea diaria), Konpify crea el pedido como pagado, crea o reutiliza el cliente (por email y, si no, por teléfono), guarda la dirección de envío (la de la tienda o la que recogió Stripe) y avisa con `orders/create` y `orders/paid`. Es idempotente: llegue por donde llegue, hay un solo pedido.
 
 - Si lo cobrado no coincide con el total del pedido, el pedido se crea igual con un aviso crítico en su cronología.
 - Si el pedido no se puede crear (p. ej. se agotó un producto mientras el cliente pagaba), el checkout queda **«Pagado sin pedido»** en Configuración › Pagos para crearlo a mano o reembolsarlo.
