@@ -2,7 +2,9 @@ import "server-only";
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { EXTENSION, MAX_BYTES_IMAGEN, medidasImagen, tipoImagen } from "@/lib/archivos/imagen";
 import { formatoDinero } from "@/lib/catalogo/formato";
+import { aplicarCsv, revisarCsv } from "@/lib/catalogo/importar";
 import { mensajeDeError, type Tx } from "@/lib/db/sesion";
 import { esquemaDescuento, resumenDescuento, TIPOS, type DescuentoEntrada, type Tipo } from "@/lib/descuentos/esquemas";
 import { prepararDescuento } from "@/lib/descuentos/preparar";
@@ -368,6 +370,36 @@ export function registrarHerramientas(s: McpServer, ctx: ContextoMcp) {
     ),
   );
 
+  s.registerTool(
+    "ver_tarifas_envio",
+    {
+      title: "Ver las tarifas de envío",
+      description: "Tarifas de envío de la tienda: id, nombre, precio, países y compra mínima o máxima en la que se ofrecen. El id es el shipping_rate_id de la API.",
+      inputSchema: { incluir_inactivas: z.boolean().default(false) },
+      annotations: LECTURA,
+    },
+    seguro(async ({ incluir_inactivas }) =>
+      comoClave(ctx, async (tx) => {
+        const filas = await tx<{ id: string; name: string; price_cents: number; country_codes: string[]; min_subtotal_cents: number | null; max_subtotal_cents: number | null; active: boolean }[]>`
+          select id, name, price_cents::int, country_codes, min_subtotal_cents::int, max_subtotal_cents::int, active
+          from public.shipping_rates where store_id = ${t} ${incluir_inactivas ? tx`` : tx`and active`}
+          order by position, created_at`;
+        return ok({
+          tarifas: filas.map((r) => ({
+            id: r.id,
+            nombre: r.name,
+            precio: dinero(r.price_cents),
+            precio_cents: r.price_cents,
+            paises: r.country_codes,
+            compra_minima: dinero(r.min_subtotal_cents),
+            compra_maxima: dinero(r.max_subtotal_cents),
+            activa: r.active,
+          })),
+        });
+      }),
+    ),
+  );
+
   if (!ctx.alcances.includes("mcp:write")) return;
 
   // ---------------------------------------------------------------- Escritura
@@ -457,6 +489,88 @@ export function registrarHerramientas(s: McpServer, ctx: ContextoMcp) {
         const [{ n }] = await tx<{ n: number }[]>`select public.cambiar_descuentos(${t}, ${a.ids}::uuid[], ${a.accion}) as n`;
         await registrar(tx, ctx, `${a.accion}_descuentos`, "discount", a.ids.join(","), { descuentos: filas.map((f) => f.nombre) });
         return ok({ hecho: true, accion: a.accion, cambiados: n });
+      }),
+    ),
+  );
+
+  s.registerTool(
+    "subir_imagen",
+    {
+      title: "Subir una imagen",
+      description:
+        "Sube una imagen (webp, png o jpg de hasta 2 MB) y devuelve su URL pública para usarla en productos, por ejemplo en la columna «Image Src» del CSV de importar_productos. " +
+        "El contenido va en base64: cada 100 KB de imagen son unos 135.000 caracteres, así que conviene subir webp ligeros. La misma imagen dos veces devuelve la misma URL.",
+      inputSchema: {
+        contenido_base64: z.string().min(16).max(2_900_000).describe("La imagen en base64 (se admite el prefijo data:image/…;base64,)."),
+        nombre: z.string().max(200).optional().describe("Nombre del archivo, solo para el registro (p. ej. vaso-grande.webp)."),
+      },
+      annotations: ESCRITURA,
+    },
+    seguro(async ({ contenido_base64, nombre }) => {
+      const limpio = contenido_base64.replace(/^data:[^;,]+;base64,/, "").replace(/\s+/g, "");
+      if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(limpio)) return fallo("contenido_base64 no es base64 válido.");
+      const bytes = new Uint8Array(Buffer.from(limpio, "base64"));
+      if (bytes.length > MAX_BYTES_IMAGEN) return fallo(`La imagen ocupa ${(bytes.length / 1024 / 1024).toFixed(1)} MB: el máximo es 2 MB.`);
+      const tipo = tipoImagen(bytes);
+      if (!tipo) return fallo("El archivo no es una imagen webp, png o jpg.");
+      const medidas = medidasImagen(bytes);
+      return comoClave(ctx, async (tx) => {
+        const [r] = await tx<{ id: string; mime: keyof typeof EXTENSION; nuevo: boolean }[]>`
+          select * from public.subir_archivo(${t}, ${Buffer.from(bytes)}, ${medidas?.ancho ?? null}, ${medidas?.alto ?? null})`;
+        const url = `${ctx.origen}/api/medios/${r.id}.${EXTENSION[r.mime]}`;
+        if (r.nuevo) await registrar(tx, ctx, "subir_imagen", "uploaded_file", r.id, { nombre: nombre ?? null, bytes: bytes.length, tipo });
+        return ok({ url, id: r.id, tipo: r.mime, ancho: medidas?.ancho ?? null, alto: medidas?.alto ?? null, kb: Math.round(bytes.length / 1024), ya_estaba: !r.nuevo });
+      });
+    }),
+  );
+
+  s.registerTool(
+    "importar_productos",
+    {
+      title: "Importar productos desde un CSV de Shopify",
+      description:
+        "Importa productos con el formato del CSV de exportación de Shopify (Handle, Title, Option1 Name, Variant Price, Image Src…), igual que Productos › Importar del panel. " +
+        "Delicado: la primera llamada no cambia nada y devuelve qué se creará, actualizará u omitirá, con los errores. Sin `sobrescribir`, los handles que ya existen se omiten. " +
+        "Todo o nada: si un producto falla al guardarse, no se guarda ninguno. Para las imágenes, sube antes con subir_imagen y usa sus URLs.",
+      inputSchema: {
+        csv: z.string().min(1).max(4_000_000).describe("Contenido del CSV (UTF-8), con la fila de cabeceras."),
+        sobrescribir: z.boolean().default(false).describe("Actualizar los productos cuyo handle ya existe (conserva sus ids)."),
+        confirmacion,
+      },
+      annotations: DELICADA,
+    },
+    seguro(async (a) =>
+      comoClave(ctx, async (tx) => {
+        const revision = await revisarCsv(tx, t, a.csv, a.sobrescribir);
+        if (revision.productos.length === 0) {
+          return fallo(
+            "No hay ningún producto válido en el CSV." +
+              (revision.errores.length ? ` Errores: ${revision.errores.slice(0, 10).map((e) => `fila ${e.fila}: ${e.mensaje}`).join("; ")}` : ""),
+          );
+        }
+        const n = (accion: string) => revision.productos.filter((p) => p.accion === accion).length;
+        if (!confirmacionValida(a.confirmacion, "importar_productos", ctx.clave, a)) {
+          const partes = [`crear ${n("crear")}`, `actualizar ${n("actualizar")}`, `omitir ${n("omitir")} (ya existen)`];
+          return ok({
+            requiere_confirmacion: true,
+            resumen:
+              `Importar el CSV: ${partes.join(", ")} productos.` +
+              (revision.errores.length ? ` ${revision.errores.length} con errores se saltan.` : "") +
+              " Los productos nuevos se crean con el estado que diga el CSV.",
+            confirmacion: crearConfirmacion("importar_productos", ctx.clave, a),
+            productos: revision.productos.slice(0, 100),
+            mas_productos: Math.max(0, revision.productos.length - 100),
+            errores: revision.errores.slice(0, 50),
+            avisos: revision.avisos,
+            columnas_ignoradas: revision.ignoradas,
+            instrucciones:
+              "No se ha cambiado nada. Enséñale este resumen al usuario. Solo si responde que sí, vuelve a llamar con el mismo csv, el mismo sobrescribir y `confirmacion`. El código caduca en 10 minutos.",
+          });
+        }
+        const hecho = await aplicarCsv(tx, t, a.csv, a.sobrescribir);
+        await registrar(tx, ctx, "importar_productos", "product", "csv", hecho);
+        programarEntregaWebhooks();
+        return ok({ hecho: true, ...hecho });
       }),
     ),
   );

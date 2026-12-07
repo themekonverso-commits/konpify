@@ -4,17 +4,10 @@ import { refresh } from "next/cache";
 import { comoUsuario, mensajeDeError } from "@/lib/db/sesion";
 import { tiendaActiva } from "@/lib/tiendas";
 import { programarEntregaWebhooks } from "@/lib/webhooks/entregar";
-import { escribirProducto } from "./escribir-producto";
-import { leerShopify, MAX_BYTES, type ErrorImportacion } from "./importar-shopify";
+import { aplicarCsv, revisarCsv, type FilaRevision, type Hecho } from "./importar";
+import { MAX_BYTES, type ErrorImportacion } from "./importar-shopify";
 
-export type FilaRevision = {
-  handle: string;
-  titulo: string;
-  variantes: number;
-  imagenes: number;
-  estado: string;
-  accion: "crear" | "actualizar" | "omitir";
-};
+export type { FilaRevision };
 
 export type ResultadoImportacion = {
   error?: string;
@@ -25,7 +18,7 @@ export type ResultadoImportacion = {
     avisos: string[];
     ignoradas: string[];
   };
-  hecho?: { creados: number; actualizados: number; omitidos: number; conError: number };
+  hecho?: Hecho;
 };
 
 async function leerArchivo(form: FormData) {
@@ -44,16 +37,6 @@ async function leerArchivo(form: FormData) {
   return { nombre: archivo.name, texto };
 }
 
-/** Handles del CSV que ya existen en la tienda → id del producto. */
-async function existentes(tienda: string, handles: string[]) {
-  if (handles.length === 0) return new Map<string, string>();
-  const filas = await comoUsuario(
-    (tx) => tx<{ id: string; handle: string }[]>`
-      select id, handle from public.products where store_id = ${tienda} and handle = any(${handles}::text[])`,
-  );
-  return new Map(filas.map((f) => [f.handle, f.id]));
-}
-
 /** Paso 1: lee el archivo y enseña qué se va a hacer, sin escribir nada. */
 export async function revisarImportacion(_prev: ResultadoImportacion, form: FormData): Promise<ResultadoImportacion> {
   const tienda = await tiendaActiva();
@@ -62,24 +45,8 @@ export async function revisarImportacion(_prev: ResultadoImportacion, form: Form
   if ("error" in archivo) return { error: archivo.error };
   const sobrescribir = form.get("sobrescribir") === "on";
 
-  const r = leerShopify(archivo.texto);
-  const ya = await existentes(tienda.id, r.productos.map((p) => p.handle));
-  return {
-    revision: {
-      archivo: archivo.nombre,
-      productos: r.productos.map((p) => ({
-        handle: p.handle,
-        titulo: p.producto.titulo,
-        variantes: p.producto.variantes.length,
-        imagenes: p.producto.medios.length,
-        estado: p.producto.estado,
-        accion: ya.has(p.handle) ? (sobrescribir ? "actualizar" : "omitir") : "crear",
-      })),
-      errores: r.errores,
-      avisos: r.avisos,
-      ignoradas: r.ignoradas,
-    },
-  };
+  const revision = await comoUsuario((tx) => revisarCsv(tx, tienda.id, archivo.texto, sobrescribir));
+  return { revision: { archivo: archivo.nombre, ...revision } };
 }
 
 /**
@@ -95,40 +62,9 @@ export async function importarProductos(_prev: ResultadoImportacion, form: FormD
   if ("error" in archivo) return { error: archivo.error };
   const sobrescribir = form.get("sobrescribir") === "on";
 
-  const r = leerShopify(archivo.texto);
-  if (r.productos.length === 0) return { error: "No hay ningún producto válido que importar." };
-
-  let hecho: NonNullable<ResultadoImportacion["hecho"]>;
+  let hecho: Hecho;
   try {
-    hecho = await comoUsuario(async (tx) => {
-      const ya = new Map(
-        (
-          await tx<{ id: string; handle: string }[]>`
-            select id, handle from public.products where store_id = ${tienda.id} and handle = any(${r.productos.map((p) => p.handle)}::text[])`
-        ).map((f) => [f.handle, f.id]),
-      );
-      const cuenta = { creados: 0, actualizados: 0, omitidos: 0, conError: r.errores.length };
-      for (const p of r.productos) {
-        const id = ya.get(p.handle);
-        if (id && !sobrescribir) {
-          cuenta.omitidos++;
-          continue;
-        }
-        try {
-          await escribirProducto(tx, tienda, { ...p.producto, id }, { soloCatalogo: true });
-        } catch (error) {
-          throw Object.assign(new Error(`«${p.producto.titulo}» (fila ${p.fila}): ${mensajeDeError(error, "no se pudo guardar.")}`), {
-            code: "P0001",
-          });
-        }
-        if (id) cuenta.actualizados++;
-        else cuenta.creados++;
-      }
-      // Las colecciones automáticas se recalculan una sola vez, al final.
-      // Cada producto creado o actualizado ya queda en audit_log por los triggers del catálogo.
-      await tx`select public.recalcular_colecciones(${tienda.id})`;
-      return cuenta;
-    });
+    hecho = await comoUsuario((tx) => aplicarCsv(tx, tienda.id, archivo.texto, sobrescribir));
   } catch (error) {
     return { error: mensajeDeError(error, "No se pudo completar la importación. No se ha guardado ningún producto.") };
   }

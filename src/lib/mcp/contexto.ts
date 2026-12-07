@@ -16,6 +16,8 @@ export type ContextoMcp = {
   moneda: string;
   idioma: string;
   zona: string;
+  /** Origen público de Konpify (https://…), para construir URLs como las de las imágenes subidas. */
+  origen: string;
 };
 
 export class ErrorMcpAuth extends Error {
@@ -52,6 +54,7 @@ export async function autenticarMcp(req: Request): Promise<ContextoMcp> {
     moneda: fila.currency,
     idioma: fila.locale,
     zona: fila.timezone,
+    origen: new URL(req.url).origin,
   };
 }
 

@@ -46,14 +46,33 @@ Importes en céntimos (`*_cents`). Las fechas `desde`/`hasta` van en la zona hor
 | `ver_pedido` | lectura | Artículos, descuentos, envío, impuestos, totales, dirección y notas |
 | `buscar_clientes` / `ver_cliente` | lectura | Ficha, gasto, pedidos y consentimiento de marketing |
 | `listar_descuentos` | lectura | Estado, códigos, usos y resumen en español |
+| `ver_tarifas_envio` | lectura | Tarifas de envío: id (el `shipping_rate_id` de la API), nombre, precio, países y compra mínima o máxima |
 | `resumen_ventas` | lectura | Pedidos, subtotal, descuentos, envío, impuestos, total, reembolsado y los 5 productos más vendidos |
 | `crear_descuento` | escritura | Por código o automático: importe en productos, en el pedido o envío gratis (compra X y llévate Y, desde el panel) |
 | `cambiar_descuentos` | escritura | Activar o desactivar; **borrar pide confirmación** |
+| `subir_imagen` | escritura | Imagen webp, png o jpg de hasta 2 MB en base64 → URL pública (ver abajo) |
+| `importar_productos` | escritura · **confirmación** | CSV de Shopify, igual que Productos › Importar: la primera llamada enseña qué se crea, actualiza u omite |
 | `ajustar_existencias` | escritura | Fija la cantidad disponible de una variante (ubicación principal) |
 | `cambiar_precio` | escritura · **confirmación** | Precio y precio de comparación de una variante |
 | `cambiar_estado_producto` | escritura · **confirmación** | Activo, borrador, oculto o archivado |
 | `comentar_pedido` | escritura | Comentario interno en la cronología del pedido |
 | `marcar_pedido_pagado` | escritura · **confirmación** | Registra un cobro manual |
+
+### `subir_imagen`
+
+- La imagen se guarda en la base de datos de Konpify (tabla `uploaded_files`) y se sirve en `/api/medios/<id>.<ext>`, pública y con caché de un año. Esa URL no cambia: se usa en los productos, por ejemplo en la columna `Image Src` del CSV.
+- Solo webp, png o jpg, comprobados por su cabecera (un SVG o un GIF se rechazan). Máximo 2 MB por imagen, 1000 imágenes y 200 MB por tienda.
+- La misma imagen dos veces devuelve la misma URL (`ya_estaba: true`).
+- El contenido viaja en base64 dentro de la conversación: cada 100 KB son unos 135.000 caracteres. Conviene subir webp ligeros (a 1000 px de ancho y calidad 80 suelen quedar en 50-150 KB).
+- La URL usa el dominio con el que se conectó el MCP: conéctalo siempre a `https://konpify.vercel.app/api/mcp`, no a una vista previa.
+
+### `importar_productos`
+
+- Mismo formato y reglas que **Productos › Importar** (mismo código, en `src/lib/catalogo/importar.ts`).
+- Primera llamada: no cambia nada y devuelve el resumen, hasta 100 productos con su acción (crear, actualizar u omitir), los errores por fila, los avisos y las columnas ignoradas, más el código de confirmación. El código está atado al CSV exacto y a `sobrescribir`: si cambia algo, hay que confirmar otra vez.
+- Sin `sobrescribir`, un handle que ya existe se omite. Con él, se actualiza conservando los ids.
+- Todo o nada: si un producto falla al guardarse, no se guarda ninguno. Los que tienen errores de formato se saltan y se avisa.
+- Por el MCP, el CSV puede tener hasta unos 4 MB (el panel admite 5 MB).
 
 Fuera a propósito (se hacen en el panel): reembolsos, cancelaciones, borrar productos o clientes, datos personales (RGPD), claves y miembros.
 
@@ -67,6 +86,8 @@ Fuera a propósito (se hacen en el panel): reembolsos, cancelaciones, borrar pro
   - fijar existencias;
   - cambiar el precio en dos pasos, rechazando el código reutilizado con otro importe;
   - borrar un descuento con confirmación.
+- `tests/imagen.test.mts` y `tests/db/archivos.test.mts`: tipo y medidas de png, jpg y webp, subida, repetición, rechazo de no imágenes y de quien no es de la tienda.
+- Probado contra el servidor local el 2026-12-07 (bloque 3 de Banana's): `ver_tarifas_envio`, `subir_imagen` (la URL devuelve la imagen con caché de un año, la repetición da la misma URL y un SVG se rechaza) e `importar_productos` en dos pasos (cambiar `sobrescribir` invalida el código) creando un producto con dos variantes y la imagen subida.
 
 ## Pendiente
 
