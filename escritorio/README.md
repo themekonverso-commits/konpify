@@ -45,3 +45,10 @@ Las actualizaciones se descargan de las releases del repositorio **público** `t
 
 - **Mac**: sin un Apple Developer ID (99 $/año), al abrir la app por primera vez macOS avisa de que es de un desarrollador no identificado. Se abre con clic derecho › Abrir. Las actualizaciones no se instalan solas.
 - **Windows**: sin certificado de firma, SmartScreen avisa al instalar («Más información › Ejecutar de todas formas»). Las actualizaciones sí funcionan.
+
+## Firma en Mac (sin certificado de Apple)
+
+Sin Apple Developer ID, `scripts/firmar-adhoc.cjs` (afterPack) firma la app ad hoc entera. Sin eso,
+macOS dice que la app descargada está «dañada» y no deja abrirla. Con la firma ad hoc, la primera vez
+sale «no se puede verificar el desarrollador» y se abre en Ajustes del Sistema › Privacidad y
+seguridad › Abrir igualmente. Con certificado de Apple se sustituye por la firma y notarización reales.
