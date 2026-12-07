@@ -26,7 +26,7 @@ npm run build:mac      # dmg + zip en dist/ (arm64 y x64), sin firma
 
 ## Avisos de pedidos
 
-- El panel (`src/components/panel/avisador-pedidos.tsx`) consulta cada 10 s `/api/panel/avisos` y, cuando entra un pedido por la tienda (web o API), suena `public/sonidos/pedido.mp3` y avisa.
+- El panel (`src/components/panel/avisador-pedidos.tsx`) consulta cada 10 s `/api/panel/avisos` y, cuando entra un pedido por la tienda (web o API), suena el sonido de la tienda (el MP3 que suba el dueño en Configuración › Notificaciones, o `public/sonidos/pedido.mp3`) y avisa.
 - En la app, el panel usa el puente de `src/preload.cjs` (`window.konpifyEscritorio`, solo `notificar` y `contador`). El proceso principal comprueba que la llamada viene del panel y valida los datos: notificación nativa sin sonido del sistema (suena el del panel), que al pulsarla abre el pedido, y número en el Dock (Mac) o marca en la barra de tareas (Windows).
 - La ventana no se frena en segundo plano (`backgroundThrottling: false`) y el sonido no necesita un clic previo (`autoplayPolicy`).
 - Al cerrar la ventana, la app sigue abierta para seguir avisando: en Mac en el Dock y en Windows junto al reloj (bandeja, con «Abrir», «Ver pedidos» y «Salir»). La primera vez lo explica con una notificación. «Salir» (⌘Q) la cierra del todo.

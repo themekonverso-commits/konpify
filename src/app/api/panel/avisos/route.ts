@@ -18,7 +18,10 @@ export async function GET(req: Request) {
 
   const datos = await comoUsuario(async (tx) => {
     const [{ ahora }] = await tx<{ ahora: Date }[]>`select now() as ahora`;
-    if (!desde) return { ahora, pedidos: [] };
+    // Huella del sonido propio de la tienda (null = el de Konpify): el panel cambia de sonido al verla cambiar.
+    const [s] = await tx<{ sha256: string }[]>`select sha256 from public.store_order_sounds where store_id = ${tienda.id}`;
+    const sonido = s?.sha256 ?? null;
+    if (!desde) return { ahora, sonido, pedidos: [] };
     const pedidos = await tx<{ id: string; name: string; total_cents: string; currency: string; test: boolean; cliente: string | null; creado: Date }[]>`
       select o.id, o.name, o.total_cents, o.currency, o.test, o.created_at as creado,
              nullif(btrim(coalesce(c.first_name, '') || ' ' || coalesce(c.last_name, '')), '') as cliente
@@ -28,13 +31,14 @@ export async function GET(req: Request) {
         and o.created_at > ${desde.toISOString()}::timestamptz - interval '30 seconds'
       order by o.created_at
       limit 20`;
-    return { ahora, pedidos };
+    return { ahora, sonido, pedidos };
   });
 
   return Response.json(
     {
       tienda: tienda.id,
       ahora: datos.ahora,
+      sonido: datos.sonido,
       pedidos: datos.pedidos.map((p) => ({
         id: p.id,
         nombre: p.name,

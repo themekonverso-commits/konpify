@@ -14,11 +14,12 @@ import {
   leerPreferencias,
   puenteEscritorio,
   reproducirSonido,
+  usarSonidoDeTienda,
   type PreferenciasAvisos,
 } from "@/lib/avisos/preferencias";
 
 type Pedido = { id: string; nombre: string; total_cents: number; moneda: string; prueba: boolean; cliente: string | null; creado: string };
-type Respuesta = { tienda: string; ahora: string; pedidos: Pedido[]; locale: string };
+type Respuesta = { tienda: string; ahora: string; sonido: string | null; pedidos: Pedido[]; locale: string };
 
 const INTERVALO = 10_000;
 const PREFIJO = /^\(\d+\)\s/;
@@ -150,6 +151,7 @@ export function AvisadorPedidos() {
           const r = await fetch(`/api/panel/avisos${cursor ? `?desde=${encodeURIComponent(cursor)}` : ""}`, { cache: "no-store" });
           if (!r.ok || !r.headers.get("content-type")?.includes("json")) throw new Error(String(r.status));
           const d = (await r.json()) as Respuesta;
+          usarSonidoDeTienda(d.sonido ?? null);
           if (d.tienda !== tienda) {
             // Primera consulta o cambio de tienda: se empieza a contar desde ahora.
             tienda = d.tienda;

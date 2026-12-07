@@ -1,6 +1,7 @@
 /**
  * Avisos de pedidos nuevos (sonido y notificación). Las preferencias son de este dispositivo
- * (localStorage): cada ordenador decide si suena y a qué volumen. Sin dependencias de servidor.
+ * (localStorage): cada ordenador decide si suena y a qué volumen. El sonido es de la tienda: el
+ * MP3 que suba el dueño o, si no, el de Konpify.
  */
 
 export type PreferenciasAvisos = {
@@ -16,6 +17,7 @@ export type PreferenciasAvisos = {
 
 export const PREFERENCIAS_POR_DEFECTO: PreferenciasAvisos = { sonido: true, volumen: 0.8, notificaciones: true, prueba: true };
 
+/** Sonido de Konpify, para las tiendas que no han subido el suyo. */
 export const RUTA_SONIDO = "/sonidos/pedido.mp3";
 export const EVENTO_AVISOS = "konpify:avisos";
 const CLAVE_PREFERENCIAS = "konpify:avisos";
@@ -59,11 +61,29 @@ export function puenteEscritorio(): PuenteEscritorio | null {
 }
 
 let audio: HTMLAudioElement | null = null;
+/** Huella del MP3 propio de la tienda activa; null = el de Konpify; undefined = aún no se sabe. */
+let sonidoTienda: string | null | undefined;
 
-/** Reproduce el sonido del pedido. false si el navegador no lo deja (falta un clic en la página). */
+/** URL del sonido: el MP3 propio de la tienda (por su huella, para que la caché no sirva uno viejo) o el de Konpify. */
+export function rutaSonido(huella: string | null | undefined): string {
+  if (huella === undefined) return "/api/panel/sonido";
+  return huella ? `/api/panel/sonido?v=${huella}` : RUTA_SONIDO;
+}
+
+/** Fija el sonido de la tienda (lo dicen /api/panel/avisos y Configuración › Notificaciones). */
+export function usarSonidoDeTienda(huella: string | null) {
+  sonidoTienda = huella;
+}
+
+/** Reproduce el sonido del pedido, entero. false si el navegador no lo deja (falta un clic en la página). */
 export async function reproducirSonido(volumen: number): Promise<boolean> {
   try {
-    audio ??= new Audio(RUTA_SONIDO);
+    const ruta = rutaSonido(sonidoTienda);
+    if (!audio || audio.dataset.ruta !== ruta) {
+      audio?.pause();
+      audio = new Audio(ruta);
+      audio.dataset.ruta = ruta;
+    }
     audio.volume = Math.min(1, Math.max(0, volumen));
     audio.currentTime = 0;
     await audio.play();
