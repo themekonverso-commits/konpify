@@ -30,7 +30,10 @@ export default function LayoutPanel({ children }: { children: ReactNode }) {
         Saltar al contenido
       </a>
       <AvisoVistaPrevia />
-      <AvisadorPedidos />
+      {/* Lee la ruta actual (usePathname): con Cache Components tiene que ir dentro de Suspense. */}
+      <Suspense fallback={null}>
+        <AvisadorPedidos />
+      </Suspense>
 
       <header className="sticky top-0 z-30 flex h-14 print:hidden shrink-0 items-center gap-2 bg-sidebar px-2 md:px-4">
         <NavegacionMovil pie={selector} />
