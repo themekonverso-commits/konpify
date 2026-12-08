@@ -3,10 +3,11 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { hashClave } from "@/lib/claves-api";
 import { comoApi } from "@/lib/db/contextos";
+import { comprobarOrigen, LIMITE_POR_MINUTO } from "@/lib/api/origen";
 
 export type ContextoApi = {
   tienda: string;
-  tipo: "read" | "server";
+  tipo: "read" | "server" | "public";
   alcances: string[];
   origenes: string[];
   moneda: string;
@@ -48,18 +49,22 @@ function leerClave(req: Request): string | null {
 /** Autentica la petición con una clave de API y comprueba el alcance pedido. */
 export async function autenticar(req: Request, alcance: string): Promise<ContextoApi> {
   const clave = leerClave(req);
-  if (!clave || !/^kp_(read|srv)_[A-Za-z0-9_-]{20,100}$/.test(clave)) {
+  if (!clave || !/^kp_(read|srv|pub)_[A-Za-z0-9_-]{20,100}$/.test(clave)) {
     throw new ErrorApi(401, "clave_requerida", "Falta la clave de API o no tiene un formato válido.");
   }
   const hash = hashClave(clave);
-  if (!dentroDelLimite(hash)) throw new ErrorApi(429, "demasiadas_peticiones", "Demasiadas peticiones. Espera un minuto.");
+  if (!dentroDelLimite(hash, clave.startsWith("kp_pub_") ? LIMITE_POR_MINUTO.public : LIMITE_POR_MINUTO.otras)) throw new ErrorApi(429, "demasiadas_peticiones", "Demasiadas peticiones. Espera un minuto.");
 
   const [fila] = await comoApi(null, (tx) =>
-    tx<{ store_id: string; kind: "read" | "server"; scopes: string[]; allowed_origins: string[]; currency: string; locale: string }[]>`
+    tx<{ store_id: string; kind: "read" | "server" | "public"; scopes: string[]; allowed_origins: string[]; currency: string; locale: string }[]>`
       select * from public.verificar_clave_api(${hash})`,
   );
   if (!fila) throw new ErrorApi(401, "clave_no_valida", "La clave de API no es válida o se ha revocado.");
   if (!fila.scopes.includes(alcance)) throw new ErrorApi(403, "sin_permiso", "Esta clave no tiene permiso para esta operación.");
+  // La clave de visitas va en el código del navegador: solo vale desde los orígenes de la tienda.
+  if (!comprobarOrigen(fila.kind, req.headers.get("origin"), fila.allowed_origins)) {
+    throw new ErrorApi(403, "origen_no_permitido", "Esta clave solo funciona desde los orígenes permitidos de la tienda (Configuración › General).");
+  }
 
   return {
     tienda: fila.store_id,

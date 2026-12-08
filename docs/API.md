@@ -6,6 +6,7 @@ Para tiendas hechas con código que leen el catálogo de Konpify. Ejemplo comple
 
 - Cabecera `Authorization: Bearer <clave>` (o `X-Konpify-Key: <clave>`).
 - **Clave de lectura** (`kp_read_…`): catálogo publicado y metaobjetos. Se crea en **Configuración › Claves de API**. Guárdala en una variable de entorno (`KONPIFY_CLAVE_LECTURA`), nunca en el código.
+- **Clave de visitas** (`kp_pub_…`): solo `events:write` (`POST /events`). Es la **única que puede ir en el código del navegador**: no lee ni cambia nada de la tienda, y el servidor la rechaza (`403 origen_no_permitido`) si la petición no trae una cabecera `Origin` que esté en los orígenes permitidos de la tienda (Configuración › General). Límite: 3.000 peticiones por minuto (la comparten todos los visitantes).
 - **Clave de servidor** (`kp_srv_…`): checkouts y pedidos. Solo en el servidor de la tienda. Alcances: `checkouts:write`, `orders:read`, `orders:write` y `customers:write`. Las claves de servidor creadas antes del 7-12-2026 no tienen `orders:write`: para crear pedidos contra entrega, crea una clave nueva.
 - Konpify guarda solo el SHA-256 de la clave. Si se pierde, se revoca y se crea otra.
 - Límite: 600 peticiones por minuto y clave (en memoria por instancia; en producción con varias instancias hará falta un almacén compartido).
@@ -47,7 +48,7 @@ Cada respuesta lleva `ETag`. Con `If-None-Match` devuelve **304** sin cuerpo. `C
 
 ### `POST /events` (analítica de sesiones)
 
-Con la clave de lectura (alcance `events:write`). **Llámalo solo si el visitante ha aceptado la medición**: la responsabilidad del aviso de cookies es de la tienda. Konpify no guarda la IP ni un identificador de visitante.
+Con la **clave de visitas** (`kp_pub_…`) desde el navegador del visitante, o con la clave de lectura desde el servidor de la tienda (las dos tienen `events:write`). Desde el navegador la ubicación es la del visitante; reenviado por un servidor, la del servidor. **Llámalo solo si el visitante ha aceptado la medición**: la responsabilidad del aviso de cookies es de la tienda. Konpify no guarda la IP ni un identificador de visitante.
 
 ```json
 {

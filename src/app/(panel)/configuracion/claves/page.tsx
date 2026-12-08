@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Claves de API" };
 
 type Clave = {
   id: string;
-  kind: "read" | "server" | "mcp";
+  kind: "read" | "server" | "public" | "mcp";
   scopes: string[];
   name: string;
   prefix: string;
@@ -29,10 +29,14 @@ export default function Claves() {
       descripcion="Para conectar tu tienda externa. Guárdalas en variables de entorno, nunca en el código."
       acciones={<DialogoNuevaClave />}
     >
-      <div className="grid gap-3 text-[13px] text-muted-foreground sm:grid-cols-2">
+      <div className="grid gap-3 text-[13px] text-muted-foreground sm:grid-cols-2 lg:grid-cols-3">
         <p className="rounded-xl border bg-card p-4 shadow-xs">
           <span className="mb-1 block font-mono text-[11px] tracking-[0.02em] text-foreground">kp_read_…</span>
-          <strong className="font-medium text-foreground">Lectura.</strong> Catálogo publicado, metacampos y eventos de visita. Se puede usar en el navegador, limitada a tus orígenes permitidos.
+          <strong className="font-medium text-foreground">Lectura.</strong> Catálogo publicado, metacampos y eventos de visita. Guárdala en el servidor de tu tienda.
+        </p>
+        <p className="rounded-xl border bg-card p-4 shadow-xs">
+          <span className="mb-1 block font-mono text-[11px] tracking-[0.02em] text-foreground">kp_pub_…</span>
+          <strong className="font-medium text-foreground">Visitas.</strong> Solo cuenta visitas para la Vista en tiempo real. Va en el código de tu web y solo funciona desde tus orígenes permitidos.
         </p>
         <p className="rounded-xl border bg-card p-4 shadow-xs">
           <span className="mb-1 block font-mono text-[11px] tracking-[0.02em] text-foreground">kp_srv_…</span>
@@ -95,7 +99,7 @@ async function ListaClaves() {
                     <span className="flex flex-wrap items-center gap-2">
                       {c.name}
                       <Pastilla tono={c.revoked_at ? "neutro" : "hecho"}>
-                        {c.revoked_at ? "Revocada" : c.kind === "read" ? "Lectura" : c.kind === "server" ? "Servidor" : c.scopes.includes("mcp:write") ? "Asistente · actuar" : "Asistente · consultar"}
+                        {c.revoked_at ? "Revocada" : c.kind === "read" ? "Lectura" : c.kind === "server" ? "Servidor" : c.kind === "public" ? "Visitas" : c.scopes.includes("mcp:write") ? "Asistente · actuar" : "Asistente · consultar"}
                       </Pastilla>
                     </span>
                   </td>

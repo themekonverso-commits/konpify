@@ -2,9 +2,9 @@ import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
 
-export type TipoClave = "read" | "server" | "mcp_read" | "mcp_write";
+export type TipoClave = "read" | "server" | "public" | "mcp_read" | "mcp_write";
 
-const PREFIJO: Record<TipoClave, string> = { read: "kp_read_", server: "kp_srv_", mcp_read: "kp_mcp_", mcp_write: "kp_mcp_" };
+const PREFIJO: Record<TipoClave, string> = { read: "kp_read_", server: "kp_srv_", public: "kp_pub_", mcp_read: "kp_mcp_", mcp_write: "kp_mcp_" };
 
 /**
  * Genera una clave de API: 32 bytes aleatorios (256 bits) en base64url.

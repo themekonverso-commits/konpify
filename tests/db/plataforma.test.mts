@@ -107,6 +107,19 @@ test("claves de API: solo el dueño, el hash nunca es legible y revocar deja ras
   assert.deepEqual(acciones.rows.map((r) => r.action), ["store.create", "api_key.create", "api_key.revoke"]);
 });
 
+test("clave de visitas: solo puede registrar eventos", async () => {
+  const { db, ana, tiendaAna } = await escenario();
+  await comoUsuario(db, ana, (tx) =>
+    tx.query("select public.crear_clave_api($1, 'public', 'Web', 'kp_pub_abcd12', $2)", [tiendaAna, HASH_A]),
+  );
+  const r = await comoUsuario(db, ana, (tx) => tx.query<{ kind: string; scopes: string[] }>("select kind, scopes from public.api_keys"));
+  assert.deepEqual(r.rows, [{ kind: "public", scopes: ["events:write"] }]);
+  const prefijoMalo = await falla(
+    comoUsuario(db, ana, (tx) => tx.query("select public.crear_clave_api($1, 'public', 'X', 'kp_xyz_abcd12', $2)", [tiendaAna, "c".repeat(64)])),
+  );
+  assert.match(prefijoMalo, /check constraint|violates/);
+});
+
 test("un miembro staff ve la tienda pero no las claves ni la auditoría", async () => {
   const { db, beto, tiendaAna } = await escenario();
   await db.query("insert into public.store_members (store_id, user_id, role) values ($1, $2, 'staff')", [tiendaAna, beto]);

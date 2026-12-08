@@ -59,6 +59,7 @@ function FormClave({ alCerrar }: { alCerrar: () => void }) {
   if (estado.claveNueva) {
     const { clave, nombre, tipo } = estado.claveNueva;
     const esMcp = tipo === "mcp_read" || tipo === "mcp_write";
+    const esVisitas = tipo === "public";
     const comando = `claude mcp add --transport http konpify ${typeof window === "undefined" ? "" : window.location.origin}/api/mcp --header "Authorization: Bearer ${clave}"`;
     return (
       <>
@@ -68,7 +69,9 @@ function FormClave({ alCerrar }: { alCerrar: () => void }) {
         </DialogHeader>
         <div className="flex items-start gap-2 rounded-lg bg-rojo-suave px-3.5 py-3 text-[13px] text-rojo-texto">
           <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {esMcp
+          {esVisitas
+            ? "Esta sí puede ir en el código de tu web: solo sirve para contar visitas y solo desde tus orígenes permitidos (Configuración › General). Mándala únicamente si el visitante acepta la medición."
+            : esMcp
             ? "Úsala solo en tu ordenador. Actúa en tu nombre: no la subas a GitHub ni la pegues en un chat."
             : "Pégala en las variables de entorno de tu tienda (por ejemplo, en Vercel). No la subas a GitHub ni la compartas por chat."}
         </div>
@@ -116,7 +119,8 @@ function FormClave({ alCerrar }: { alCerrar: () => void }) {
 
       <RadioGroup name="tipo" defaultValue="read" className="grid gap-2">
         {[
-          { v: "read", t: "Lectura", d: "Catálogo y metacampos publicados. Apta para el navegador." },
+          { v: "read", t: "Lectura", d: "Catálogo y metacampos publicados. En el servidor de tu tienda." },
+          { v: "public", t: "Visitas", d: "Solo cuenta visitas para la Vista en tiempo real. Puede ir en el código de tu web; solo funciona desde tus orígenes permitidos." },
           { v: "server", t: "Servidor", d: "Crear checkouts y pedidos contra entrega, y leer pedidos. Solo en el servidor de la tienda." },
           { v: "mcp_read", t: "Asistente · solo consultar", d: "Claude (MCP) puede ver productos, pedidos, clientes, descuentos y ventas. No cambia nada." },
           { v: "mcp_write", t: "Asistente · consultar y actuar", d: "Además puede crear descuentos, ajustar existencias o anotar pedidos. Lo delicado pide tu confirmación." },
