@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useContadorPedidos } from "@/lib/avisos/contador-pedidos";
 import { cn } from "@/lib/utils";
 
 type Enlace = { titulo: string; href: string };
@@ -77,11 +78,18 @@ export function BarraLateralEstatica({ pie }: { pie?: ReactNode }) {
 
 /** `pie`: el selector de tienda, que va abajo, justo encima de Configuración. */
 function Navegacion({ ruta, alNavegar, pie }: { ruta: string; alNavegar?: () => void; pie?: ReactNode }) {
+  const sinPreparar = useContadorPedidos(ruta);
   return (
     <nav aria-label="Navegación principal" className="flex h-full flex-col px-2 pb-3 pt-1">
       <ul className="flex flex-col gap-0.5">
         {SECCIONES.map((seccion) => (
-          <ItemSeccion key={seccion.href} seccion={seccion} ruta={ruta} alNavegar={alNavegar} />
+          <ItemSeccion
+            key={seccion.href}
+            seccion={seccion}
+            ruta={ruta}
+            alNavegar={alNavegar}
+            insignia={seccion.href === "/pedidos" ? sinPreparar : null}
+          />
         ))}
       </ul>
       <div className="mt-auto flex flex-col gap-2 border-t border-sidebar-border pt-2">
@@ -98,10 +106,13 @@ function ItemSeccion({
   seccion,
   ruta,
   alNavegar,
+  insignia = null,
 }: {
   seccion: Seccion;
   ruta: string;
   alNavegar?: () => void;
+  /** Número a la derecha (pedidos por preparar). Con 0 o null no se pinta. */
+  insignia?: number | null;
 }) {
   const abierta = dentroDe(ruta, seccion.href);
   // La sección solo se marca activa si no hay un hijo activo (como en el admin de referencia).
@@ -128,6 +139,14 @@ function ItemSeccion({
         )}
         <Icono className="size-4 shrink-0" aria-hidden />
         {seccion.titulo}
+        {insignia ? (
+          <span
+            className="ml-auto min-w-5 rounded-md bg-sidebar-foreground/12 px-1.5 py-px text-center text-[12px] font-semibold tabular-nums text-sidebar-accent-foreground"
+            aria-label={`${insignia} ${insignia === 1 ? "pedido" : "pedidos"} por preparar`}
+          >
+            {insignia > 99 ? "99+" : insignia}
+          </span>
+        ) : null}
       </Link>
 
       {abierta && seccion.hijos && (

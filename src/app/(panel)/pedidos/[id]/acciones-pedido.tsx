@@ -18,6 +18,7 @@ import {
   type Estado,
 } from "@/lib/pedidos/acciones";
 import { MOTIVOS_CANCELACION } from "@/lib/pedidos/estados";
+import { avisarCambioPedidos } from "@/lib/avisos/contador-pedidos";
 
 const claseSelect =
   "h-9 w-full rounded-lg border border-input bg-white px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm";
@@ -58,6 +59,7 @@ function DialogoAccion({
   const [estado, enviar, enviando] = useActionState<Estado, FormData>(async (prev, form) => {
     const r = await accion(prev, form);
     if (r.ok) {
+      avisarCambioPedidos();
       toast.success(mensaje);
       setAbierto(false);
     }

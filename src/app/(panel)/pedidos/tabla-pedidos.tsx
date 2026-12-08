@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Pastilla } from "@/components/panel/pastilla";
 import { accionMasivaPedidos } from "@/lib/pedidos/acciones";
+import { avisarCambioPedidos } from "@/lib/avisos/contador-pedidos";
 import { ESTADO_PAGO, ESTADO_PREPARACION, METODO_PAGO, ORIGEN } from "@/lib/pedidos/estados";
 import { cn } from "@/lib/utils";
 
@@ -47,6 +48,7 @@ export function TablaPedidos({ filas }: { filas: FilaPedido[] }) {
     empezar(async () => {
       const r = await accionMasivaPedidos(elegidos, accion, etiqueta);
       if (r.error) return void toast.error(r.error);
+      avisarCambioPedidos();
       const n = r.n ?? 0;
       if (n === 0) toast.info("Ningún pedido seleccionado admitía esta acción.");
       else toast.success(MENSAJE[accion](n));

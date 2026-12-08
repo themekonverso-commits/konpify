@@ -75,7 +75,7 @@ async function Lista({ searchParams }: { searchParams: Params }) {
         (select coalesce(sum(quantity), 0)::int from public.order_line_items l where l.order_id = o.id) as articulos
       from public.orders o left join public.customers c on c.id = o.customer_id
       where o.store_id = ${tienda.id}
-        ${filtro === "sin-preparar" ? tx`and o.fulfillment_status in ('unfulfilled', 'partially_fulfilled') and o.cancelled_at is null` : tx``}
+        ${filtro === "sin-preparar" ? tx`and o.fulfillment_status in ('unfulfilled', 'partially_fulfilled') and o.cancelled_at is null and o.closed_at is null` : tx``}
         ${filtro === "sin-pagar" ? tx`and o.financial_status in ('pending', 'authorized', 'partially_paid') and o.cancelled_at is null` : tx``}
         ${filtro === "abiertos" ? tx`and o.closed_at is null and o.cancelled_at is null` : tx``}
         ${filtro === "cancelados" ? tx`and o.cancelled_at is not null` : tx``}
