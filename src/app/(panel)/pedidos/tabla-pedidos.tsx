@@ -3,6 +3,17 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -35,14 +46,18 @@ const MENSAJE: Record<Accion, (n: number) => string> = {
   desarchivar: (n) => `${n} ${n === 1 ? "pedido desarchivado" : "pedidos desarchivados"}`,
   etiquetar: (n) => `Etiqueta añadida a ${n} ${n === 1 ? "pedido" : "pedidos"}`,
   desetiquetar: (n) => `Etiqueta quitada de ${n} ${n === 1 ? "pedido" : "pedidos"}`,
+  eliminar: (n) => `${n} ${n === 1 ? "pedido eliminado" : "pedidos eliminados"}`,
 };
 
-export function TablaPedidos({ filas }: { filas: FilaPedido[] }) {
+export function TablaPedidos({ filas, esDueno = false }: { filas: FilaPedido[]; esDueno?: boolean }) {
   const [elegidos, setElegidos] = useState<string[]>([]);
   const [etiqueta, setEtiqueta] = useState("");
   const [trabajando, empezar] = useTransition();
   const todos = filas.length > 0 && elegidos.length === filas.length;
   const hayArchivados = filas.some((f) => elegidos.includes(f.id) && f.archivado);
+  // como en Shopify: solo se eliminan pedidos cancelados o archivados
+  const borrables = filas.filter((f) => elegidos.includes(f.id) && (f.cancelado || f.archivado));
+  const pagados = borrables.filter((f) => !f.cancelado && ["paid", "partially_paid", "partially_refunded"].includes(f.financial_status));
 
   const aplicar = (accion: Accion) =>
     empezar(async () => {
@@ -50,7 +65,7 @@ export function TablaPedidos({ filas }: { filas: FilaPedido[] }) {
       if (r.error) return void toast.error(r.error);
       avisarCambioPedidos();
       const n = r.n ?? 0;
-      if (n === 0) toast.info("Ningún pedido seleccionado admitía esta acción.");
+      if (n === 0) toast.info(accion === "eliminar" ? "Solo se pueden eliminar pedidos cancelados o archivados." : "Ningún pedido seleccionado admitía esta acción.");
       else toast.success(MENSAJE[accion](n));
       setElegidos([]);
       setEtiqueta("");
@@ -86,6 +101,48 @@ export function TablaPedidos({ filas }: { filas: FilaPedido[] }) {
                 Quitar
               </Button>
             </span>
+            {esDueno && (
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button size="sm" variant="destructive" disabled={trabajando || borrables.length === 0} title={borrables.length ? undefined : "Solo se pueden eliminar pedidos cancelados o archivados"}>
+                    Eliminar
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>
+                      ¿Eliminar {borrables.length === 1 ? `el pedido ${borrables[0].name}` : `${borrables.length} pedidos`}?
+                    </AlertDialogTitle>
+                    <AlertDialogDescription asChild>
+                      <div className="space-y-2">
+                        <p>
+                          Se borran para siempre con sus artículos, cobros y cronología. No se puede deshacer. Las existencias y los usos de
+                          descuentos no cambian.
+                        </p>
+                        {borrables.length < elegidos.length && (
+                          <p>
+                            {elegidos.length - borrables.length} de los seleccionados no se eliminarán: solo se pueden eliminar pedidos
+                            cancelados o archivados.
+                          </p>
+                        )}
+                        {pagados.length > 0 && (
+                          <p className="font-medium text-foreground">
+                            {pagados.length === 1 ? `${pagados[0].name} está pagado` : `${pagados.length} están pagados`}: el cobro sigue en
+                            Stripe o en tu caja, pero Konpify dejará de tenerlo en sus cifras.
+                          </p>
+                        )}
+                      </div>
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                    <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={() => aplicar("eliminar")}>
+                      Eliminar para siempre
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            )}
           </div>
         </div>
       )}

@@ -153,6 +153,7 @@ async function Lista({ searchParams }: { searchParams: Params }) {
       ) : (
         <TablaPedidos
           key={filas.map((f) => f.id).join()}
+          esDueno={tienda.role === "owner"}
           filas={filas.map((o) => ({
             id: o.id,
             name: o.name,

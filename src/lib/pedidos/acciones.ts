@@ -216,7 +216,7 @@ const esquemaIds = z.array(z.uuid()).min(1).max(250);
 
 export async function accionMasivaPedidos(
   ids: string[],
-  accion: "preparar" | "archivar" | "desarchivar" | "etiquetar" | "desetiquetar",
+  accion: "preparar" | "archivar" | "desarchivar" | "etiquetar" | "desetiquetar" | "eliminar",
   etiqueta = "",
 ): Promise<{ error?: string; n?: number }> {
   const tienda = await tiendaActiva();
@@ -227,6 +227,8 @@ export async function accionMasivaPedidos(
   try {
     n = await comoUsuario(async (tx) => {
       if (accion === "preparar") return (await tx<{ n: number }[]>`select public.preparar_pedidos(${tienda.id}, ${ids}::uuid[]) as n`)[0].n;
+      // para siempre: solo el dueño y solo pedidos cancelados o archivados (lo comprueba public.eliminar_pedidos)
+      if (accion === "eliminar") return (await tx<{ n: number }[]>`select public.eliminar_pedidos(${tienda.id}, ${ids}::uuid[]) as n`)[0].n;
       if (accion === "archivar" || accion === "desarchivar")
         return (await tx<{ n: number }[]>`select public.archivar_pedidos(${tienda.id}, ${ids}::uuid[], ${accion === "archivar"}) as n`)[0].n;
       const filas =
