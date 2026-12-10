@@ -193,7 +193,7 @@ Para tiendas que cobran al entregar. Solo desde el servidor de la tienda, con un
     "price": { "amount": "19.99", "currency_code": "EUR" }, "compare_at_price": { … } | null,
     "available": true, "quantity_available": 7,
     "requires_shipping": true, "taxable": true, "weight_grams": 0,
-    "selected_options": [{ "name": "Talla", "value": "S" }], "image_id": null, "metafields": {}
+    "selected_options": [{ "name": "Talla", "value": "S" }], "image_id": null, "image": null, "metafields": {}
   }],
   "images": [{ "id": "uuid", "url": "https://…", "alt": "…" }],
   "collections": [{ "handle": "verano", "title": "Verano" }],
@@ -201,6 +201,7 @@ Para tiendas que cobran al entregar. Solo desde el servidor de la tienda, con un
 }
 ```
 
+- `image_id` / `image` de una variante: la imagen propia de esa variante (una de `images`), o `null` si no tiene. `image` trae `{ id, url, alt }` para no tener que cruzar ids. Se asigna en el editor de producto o con «Variant Image URL» al importar el CSV.
 - Importes como texto con dos decimales (`"19.99"`): nunca coma flotante.
 - `quantity_available` es `null` si el producto no hace seguimiento de inventario.
 

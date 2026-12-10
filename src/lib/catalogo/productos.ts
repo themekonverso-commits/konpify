@@ -90,12 +90,14 @@ export async function obtenerProductoParaEditar(
         requires_shipping: boolean;
         weight_grams: number;
         taxable: boolean;
+        imagen: string | null;
         valores: string[];
         existencias: number | null;
       }[]
     >`
       select v.id, v.price_cents, v.compare_at_cents, v.cost_cents, v.sku, v.barcode, v.inventory_policy,
         v.requires_shipping, v.weight_grams, v.taxable,
+        (select m.url from public.media m where m.id = v.media_id) as imagen,
         coalesce((select array_agg(ov.name order by o.position)
           from public.variant_option_values vov
           join public.product_option_values ov on ov.id = vov.option_value_id
@@ -138,6 +140,7 @@ export async function obtenerProductoParaEditar(
           requiereEnvio: v.requires_shipping,
           pesoGramos: v.weight_grams ? String(v.weight_grams) : "",
           sujetoImpuestos: v.taxable,
+          imagen: v.imagen ?? "",
         })),
         colecciones: colecciones.filter((c) => c.source === "manual").map((c) => c.collection_id),
         metacampos: await valoresDe(tx, "PRODUCT", p.id),

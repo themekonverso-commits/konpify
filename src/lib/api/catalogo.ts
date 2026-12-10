@@ -162,6 +162,10 @@ export async function productosCompletos(tx: Tx, ids: string[], moneda: string) 
     .map((p) => {
       const suyas = variantes.filter((v) => v.product_id === p.id);
       const precios = suyas.map((v) => Number(v.price_cents));
+      const imagenDeVariante = (id: string | null) => {
+        const i = id ? imagenes.find((x) => x.product_id === p.id && x.id === id) : undefined;
+        return i ? { id: i.id, url: i.url, alt: i.alt } : null;
+      };
       return {
         id: p.id,
         handle: p.handle,
@@ -194,6 +198,8 @@ export async function productosCompletos(tx: Tx, ids: string[], moneda: string) 
           weight_grams: v.weight_grams,
           selected_options: v.opciones,
           image_id: v.media_id,
+          // La imagen de la variante entera (misma forma que `images`), para no tener que cruzar ids.
+          image: imagenDeVariante(v.media_id),
           metafields: metacamposVariante.get(v.id) ?? {},
         })),
         images: imagenes.filter((i) => i.product_id === p.id).map((i) => ({ id: i.id, url: i.url, alt: i.alt })),

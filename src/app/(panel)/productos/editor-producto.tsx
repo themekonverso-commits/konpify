@@ -48,6 +48,7 @@ const VARIANTE_VACIA: VarianteEntrada = {
   venderSinExistencias: false,
   requiereEnvio: true,
   pesoGramos: "",
+  imagen: "",
   sujetoImpuestos: true,
 };
 
@@ -125,6 +126,16 @@ export function EditorProducto({
   const setGlobal = (cambios: Partial<VarianteEntrada>) =>
     setP((x) => ({ ...x, variantes: x.variantes.map((v) => ({ ...v, ...cambios })) }));
 
+  /** Quita una imagen del producto; las variantes que la usaban se quedan sin imagen. */
+  function quitarImagen(i: number) {
+    setP((x) => {
+      const url = x.medios[i]?.url;
+      const medios = x.medios.filter((_, j) => j !== i);
+      const sigue = medios.some((m) => m.url === url);
+      return { ...x, medios, variantes: sigue ? x.variantes : x.variantes.map((v) => (v.imagen === url ? { ...v, imagen: "" } : v)) };
+    });
+  }
+
   /** Rehace las variantes a partir de las opciones, conservando lo ya escrito en cada combinación. */
   function conOpcionesNuevas(opciones: ProductoEntrada["opciones"]) {
     setP((x) => {
@@ -132,7 +143,7 @@ export function EditorProducto({
       const plantilla = { ...(x.variantes[0] ?? VARIANTE_VACIA) };
       const validas = opciones.filter((o) => o.nombre.trim() && o.valores.length);
       const combos = validas.length ? combinaciones(validas.map((o) => o.valores)) : [[]];
-      const variantes = combos.map((c) => previas.get(claveDe(c)) ?? { ...plantilla, valores: c, sku: "", cantidad: "" });
+      const variantes = combos.map((c) => previas.get(claveDe(c)) ?? { ...plantilla, valores: c, sku: "", cantidad: "", imagen: "" });
       return { ...x, opciones, variantes };
     });
   }
@@ -230,7 +241,7 @@ export function EditorProducto({
                     <button
                       type="button"
                       aria-label="Quitar imagen"
-                      onClick={() => set("medios", p.medios.filter((_, j) => j !== i))}
+                      onClick={() => quitarImagen(i)}
                       className="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-md bg-white/90 text-foreground shadow-xs outline-none hover:bg-white focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <XIcon className="size-3.5" />
@@ -395,12 +406,13 @@ export function EditorProducto({
 
             {conOpciones && p.variantes.length > 0 && p.variantes[0].valores.length > 0 && (
               <div className="-mx-5 overflow-x-auto border-t">
-                <table className="w-full min-w-[560px] text-sm">
+                <table className="w-full min-w-[720px] text-sm">
                   <thead className="text-left text-[13px] text-muted-foreground">
                     <tr className="border-b">
                       <th className="px-5 py-2 font-medium">Variante</th>
                       <th className="px-2 py-2 font-medium">Precio ({simbolo})</th>
                       <th className="px-2 py-2 font-medium">Comparación</th>
+                      {p.medios.length > 0 && <th className="px-2 py-2 font-medium">Imagen</th>}
                       {p.seguirInventario && <th className="px-2 py-2 font-medium">Cantidad</th>}
                       <th className="px-2 py-2 pr-5 font-medium">SKU</th>
                     </tr>
@@ -419,6 +431,31 @@ export function EditorProducto({
                           <td className="px-2 py-2">
                             <Input aria-label={`Precio de comparación de ${nombre}`} inputMode="decimal" value={v.comparacion} placeholder="—" onChange={(e) => setV({ comparacion: e.target.value })} className="cifras h-8 w-24 bg-white text-base md:text-sm" />
                           </td>
+                          {p.medios.length > 0 && (
+                            <td className="px-2 py-2">
+                              <div className="flex items-center gap-2">
+                                {v.imagen ? (
+                                  // eslint-disable-next-line @next/next/no-img-element -- URL externa elegida por el usuario
+                                  <img src={v.imagen} alt="" className="size-8 shrink-0 rounded-md border object-cover" />
+                                ) : (
+                                  <span aria-hidden className="size-8 shrink-0 rounded-md border border-dashed" />
+                                )}
+                                <select
+                                  aria-label={`Imagen de ${nombre}`}
+                                  value={v.imagen ?? ""}
+                                  onChange={(e) => setV({ imagen: e.target.value })}
+                                  className="h-8 w-36 rounded-md border bg-white px-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
+                                >
+                                  <option value="">Sin imagen</option>
+                                  {p.medios.map((m, k) => (
+                                    <option key={`${m.url}-${k}`} value={m.url}>
+                                      {`Imagen ${k + 1}${k === 0 ? " (principal)" : ""}${m.alt ? ` · ${m.alt.slice(0, 24)}` : ""}`}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </td>
+                          )}
                           {p.seguirInventario && (
                             <td className="px-2 py-2">
                               <Input aria-label={`Cantidad de ${nombre}`} inputMode="numeric" value={v.cantidad} placeholder="0" onChange={(e) => setV({ cantidad: e.target.value })} className="cifras h-8 w-20 bg-white text-base md:text-sm" />

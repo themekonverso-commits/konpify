@@ -39,6 +39,8 @@ export const esquemaVariante = z.object({
     .trim()
     .refine((v) => v === "" || (/^\d{1,8}$/.test(v) && Number(v) <= 10_000_000), { error: "Peso en gramos no válido." }),
   sujetoImpuestos: z.boolean(),
+  /** URL de una de las imágenes del producto (`medios`); vacío o ausente = sin imagen propia. */
+  imagen: z.string().trim().max(2048).optional(),
 });
 
 export const esquemaProducto = z
@@ -88,6 +90,12 @@ export const esquemaProducto = z
     const recibidas = p.variantes.map((v) => v.valores.join(" / "));
     if (new Set(recibidas).size !== recibidas.length) {
       ctx.addIssue({ code: "custom", message: "Hay dos variantes con la misma combinación de opciones." });
+    }
+    const urls = new Set(p.medios.map((m) => m.url));
+    for (const v of p.variantes) {
+      if (v.imagen && !urls.has(v.imagen)) {
+        ctx.addIssue({ code: "custom", message: `La imagen de la variante «${v.valores.join(" / ") || "Default Title"}» tiene que ser una de las imágenes del producto.` });
+      }
     }
     const validas = p.opciones.length
       ? p.variantes.every((v) => v.valores.length === p.opciones.length && v.valores.every((x, i) => p.opciones[i].valores.includes(x)))

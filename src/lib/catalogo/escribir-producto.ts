@@ -81,6 +81,7 @@ export async function escribirProducto(
     ),
   );
   const conservadas: string[] = [];
+  const idVariantes: string[] = []; // en el orden de p.variantes
   const [ubicacion] = await tx<{ id: string }[]>`
     select id from public.inventory_locations where store_id = ${tienda.id} order by created_at limit 1`;
 
@@ -108,6 +109,7 @@ export async function escribirProducto(
         insert into public.product_variants ${tx({ ...fila, store_id: tienda.id, product_id: productoId })} returning id`;
     }
     conservadas.push(varianteId!);
+    idVariantes.push(varianteId!);
 
     await tx`delete from public.variant_option_values where variant_id = ${varianteId!}`;
     for (const [k, valor] of v.valores.entries()) {
@@ -123,11 +125,19 @@ export async function escribirProducto(
 
   // Imágenes por URL (la subida de archivos llega con Supabase Storage).
   await tx`delete from public.media where id in (select media_id from public.product_media where product_id = ${productoId})`;
+  // Al borrar los `media` las variantes quedan sin imagen (on delete set null): se vuelve a enlazar abajo.
+  const mediaPorUrl = new Map<string, string>();
   for (const [i, m] of p.medios.entries()) {
     const [media] = await tx<{ id: string }[]>`
       insert into public.media (store_id, url, alt) values (${tienda.id}, ${m.url}, ${m.alt}) returning id`;
     await tx`insert into public.product_media (store_id, product_id, media_id, position)
       values (${tienda.id}, ${productoId}, ${media.id}, ${i})`;
+    if (!mediaPorUrl.has(m.url)) mediaPorUrl.set(m.url, media.id);
+  }
+  // Imagen de cada variante: la misma URL en varias variantes comparte un solo `media`.
+  for (const [i, v] of p.variantes.entries()) {
+    const mediaId = v.imagen ? mediaPorUrl.get(v.imagen) : undefined;
+    if (mediaId) await tx`update public.product_variants set media_id = ${mediaId} where id = ${idVariantes[i]}`;
   }
 
   if (soloCatalogo) return productoId;

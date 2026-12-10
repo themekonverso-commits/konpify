@@ -251,6 +251,8 @@ export function leerShopify(texto: string): ResultadoLectura {
         requiereEnvio: booleano(val(f, "envio"), true),
         pesoGramos: peso && Number.isFinite(Number(peso.replace(",", "."))) ? String(Math.round(Number(peso.replace(",", ".")))) : "",
         sujetoImpuestos: booleano(val(f, "impuestos"), true),
+        // Se valida más abajo: tiene que ser una URL https y estar entre las imágenes del producto.
+        imagen: val(f, "imagenVariante").slice(0, 2048),
       };
     });
     if (sinValor) {
@@ -279,6 +281,9 @@ export function leerShopify(texto: string): ResultadoLectura {
       }
     });
     const medios = [...imagenes.values()].sort((a, b) => a.pos - b.pos).slice(0, 50).map(({ url, alt }) => ({ url, alt }));
+    // La imagen de una variante solo vale si está entre las del producto (no era una URL válida, o sobraba de las 50).
+    const urlsMedios = new Set(medios.map((m) => m.url));
+    for (const v of variantes) if (v.imagen && !urlsMedios.has(v.imagen)) v.imagen = "";
     if (imagenes.size > 50) avisos.push(`«${nombreAviso}»: solo se importan las 50 primeras imágenes.`);
 
     const estadoCsv = val(base, "estado").toLowerCase();

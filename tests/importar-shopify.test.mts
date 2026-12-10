@@ -104,3 +104,32 @@ test("un archivo que no es de productos se rechaza con un mensaje claro", () => 
   assert.equal(r.productos.length, 0);
   assert.match(r.errores[0].mensaje, /No parece un CSV de productos/);
 });
+
+test("imagen por variante: «Variant image URL» se enlaza a una imagen del producto; la misma URL se comparte", () => {
+  const csv = [
+    "URL handle,Title,Option1 name,Option1 value,Price,Product image URL,Image position,Variant image URL",
+    "helado,Helado,Sabor,Vainilla,1.90,https://ejemplo.test/helado.jpg,1,https://ejemplo.test/vainilla.jpg",
+    "helado,,,Chocolate,1.90,https://ejemplo.test/choco-galeria.jpg,2,https://ejemplo.test/chocolate.jpg",
+    "helado,,,Fresa,1.90,,,https://ejemplo.test/vainilla.jpg",
+    "helado,,,Pistacho,1.90,,,",
+    "helado,,,Mora,1.90,,,no-es-una-url",
+  ].join("\n");
+  const r = leerShopify(csv);
+  assert.deepEqual(r.errores, []);
+  const p = r.productos[0].producto;
+  assert.deepEqual(
+    p.variantes.map((v) => [v.valores[0], v.imagen]),
+    [
+      ["Vainilla", "https://ejemplo.test/vainilla.jpg"],
+      ["Chocolate", "https://ejemplo.test/chocolate.jpg"],
+      ["Fresa", "https://ejemplo.test/vainilla.jpg"],
+      ["Pistacho", ""],
+      ["Mora", ""],
+    ],
+  );
+  // Cada URL aparece una sola vez en la galería (Fresa comparte la de Vainilla) y todas las de variante están dentro.
+  const urls = p.medios.map((m) => m.url);
+  assert.equal(new Set(urls).size, urls.length);
+  assert.ok(urls.includes("https://ejemplo.test/vainilla.jpg") && urls.includes("https://ejemplo.test/chocolate.jpg"));
+  assert.ok(r.avisos.some((a) => a.includes("no-es-una-url")));
+});
