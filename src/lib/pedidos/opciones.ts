@@ -10,7 +10,8 @@ export async function opcionesPedido(tienda: { id: string }) {
       select v.id, p.title as producto, nullif(v.title, 'Default Title') as variante, v.sku, v.price_cents::int as precio,
         p.status, p.tracks_inventory as controla, v.inventory_policy as politica,
         coalesce((select sum(l.available) from public.inventory_levels l where l.variant_id = v.id), 0)::int as disponible,
-        (select m.url from public.product_media pm join public.media m on m.id = pm.media_id where pm.product_id = p.id order by pm.position limit 1) as imagen
+        coalesce((select m.url from public.media m where m.id = v.media_id),
+          (select m.url from public.product_media pm join public.media m on m.id = pm.media_id where pm.product_id = p.id order by pm.position limit 1)) as imagen
       from public.product_variants v join public.products p on p.id = v.product_id
       where v.store_id = ${tienda.id} and p.status <> 'archived'
       order by p.title, v.position limit 500`,

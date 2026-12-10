@@ -24,8 +24,9 @@ async function Contenido() {
   const filas = await comoUsuario(
     (tx) => tx<FilaInventario[]>`
       select v.id, p.id as producto_id, p.title as producto, v.title as variante, v.sku,
-        (select m.url from public.product_media pm join public.media m on m.id = pm.media_id
-          where pm.product_id = p.id order by pm.position limit 1) as imagen,
+        coalesce((select m.url from public.media m where m.id = v.media_id),
+          (select m.url from public.product_media pm join public.media m on m.id = pm.media_id
+            where pm.product_id = p.id order by pm.position limit 1)) as imagen,
         coalesce((select sum(l.available) from public.inventory_levels l where l.variant_id = v.id), 0)::int as disponible,
         v.inventory_policy = 'continue' as vende_sin_existencias
       from public.product_variants v join public.products p on p.id = v.product_id
