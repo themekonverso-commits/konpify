@@ -20,6 +20,14 @@ export const ESTADO_PREPARACION: Record<string, { texto: string; tono: TonoPasti
   restocked: { texto: "Repuesto", tono: "neutro" },
 };
 
+/** Estado de entrega (seguimiento del pedido) → texto y tono. null = recibido. */
+export const ESTADO_ENTREGA: Record<string, { texto: string; tono: TonoPastilla }> = {
+  preparing: { texto: "En preparación", tono: "atencion" },
+  ready: { texto: "Listo", tono: "hecho" },
+  on_the_way: { texto: "En camino", tono: "atencion" },
+  delivered: { texto: "Entregado", tono: "hecho" },
+};
+
 export const MOTIVOS_CANCELACION: Record<string, string> = {
   customer: "El cliente cambió de opinión",
   inventory: "Sin existencias",

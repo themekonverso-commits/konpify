@@ -266,6 +266,14 @@ export async function marcarPagado(id: string): Promise<Estado> {
   return ejecutar((tx) => tx`select public.marcar_pedido_pagado(${id})`, "No se pudo registrar el pago.");
 }
 
+const ESTADOS_ENTREGA = ["preparing", "ready", "on_the_way", "delivered"] as const;
+
+export async function cambiarEstadoEntrega(id: string, estado: string): Promise<Estado> {
+  if (!uuid(id)) return { error: "Pedido no encontrado." };
+  if (!(ESTADOS_ENTREGA as readonly string[]).includes(estado)) return { error: "Estado de entrega no válido." };
+  return ejecutar((tx) => tx`select public.cambiar_estado_entrega(${id}, ${estado})`, "No se pudo cambiar el estado de entrega.");
+}
+
 const esquemaSeguimiento = z.object({
   empresa: z.string().trim().max(120),
   numero: z.string().trim().max(120),

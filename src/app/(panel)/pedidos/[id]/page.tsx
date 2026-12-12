@@ -12,11 +12,12 @@ import { PAISES } from "@/lib/clientes/esquemas";
 import { comoUsuario } from "@/lib/db/sesion";
 import { ESTADO_PAGO, ESTADO_PREPARACION, METODO_PAGO, MOTIVOS_CANCELACION, ORIGEN } from "@/lib/pedidos/estados";
 import { tiendaActiva } from "@/lib/tiendas";
-import { AccionesPedido, FormComentario, FormNotas } from "./acciones-pedido";
+import { AccionesPedido, EntregaPedido, FormComentario, FormNotas } from "./acciones-pedido";
 
 export const metadata: Metadata = { title: "Pedido" };
 
 const fechaLarga = new Intl.DateTimeFormat("es-ES", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Madrid" });
+const fechaHora = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" });
 const fechaCorta = new Intl.DateTimeFormat("es-ES", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Madrid" });
 
 export default function DetallePedido({ params }: { params: Promise<{ id: string }> }) {
@@ -53,6 +54,11 @@ type Pedido = {
   fulfillment_status: string;
   cancelled_at: Date | null;
   cancel_reason: string | null;
+  delivery_status: string | null;
+  preparing_at: Date | null;
+  ready_at: Date | null;
+  on_the_way_at: Date | null;
+  delivered_at: Date | null;
   note: string;
   tags: string[];
   source_name: string;
@@ -111,6 +117,17 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   const pago = ESTADO_PAGO[o.financial_status];
   const prep = ESTADO_PREPARACION[o.fulfillment_status];
   const dir = o.shipping_address;
+  // Recogida en tienda: sin dirección o con una tarifa de envío que lo dice. Se salta «En camino».
+  const recogida = !dir || /recog/i.test(envio?.title ?? "");
+  const hora = (d: Date | null) => (d ? fechaHora.format(d) : null);
+  const pasosEntrega = [
+    { clave: "received" as const, texto: "Recibido", hora: hora(o.processed_at) },
+    { clave: "preparing" as const, texto: "En preparación", hora: hora(o.preparing_at) },
+    { clave: "ready" as const, texto: recogida ? "Listo para recoger" : "Listo", hora: hora(o.ready_at) },
+    ...(recogida ? [] : [{ clave: "on_the_way" as const, texto: "En camino", hora: hora(o.on_the_way_at) }]),
+    { clave: "delivered" as const, texto: recogida ? "Recogido" : "Entregado", hora: hora(o.delivered_at) },
+  ];
+  const pasoActual = Math.max(0, pasosEntrega.findIndex((p) => p.clave === (o.delivery_status ?? "received")));
 
   return (
     <>
@@ -259,6 +276,11 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         </div>
 
         <div className="grid gap-5">
+          {!cancelado && (
+            <Tarjeta titulo={recogida ? "Recogida" : "Entrega"}>
+              <EntregaPedido id={o.id} pasos={pasosEntrega} actual={pasoActual} />
+            </Tarjeta>
+          )}
           <Tarjeta titulo="Notas">
             <FormNotas id={o.id} nota={o.note} etiquetas={o.tags} />
           </Tarjeta>

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  cambiarEstadoEntrega,
   cancelarPedido,
   comentarPedido,
   guardarNotasPedido,
@@ -203,6 +204,72 @@ export function AccionesPedido({
           {pagando ? "Registrando…" : "Marcar como pagado"}
         </Button>
       )}
+    </div>
+  );
+}
+
+type PasoEntrega = { clave: "received" | "preparing" | "ready" | "on_the_way" | "delivered"; texto: string; hora: string | null };
+
+/**
+ * Seguimiento de la entrega: lo que ve el cliente en la página de seguimiento de la tienda.
+ * Un botón para el paso siguiente y un enlace para deshacer el último.
+ */
+export function EntregaPedido({ id, pasos, actual }: { id: string; pasos: PasoEntrega[]; actual: number }) {
+  const [cambiando, empezar] = useTransition();
+  const cambiar = (estado: string, mensaje: string) =>
+    empezar(async () => {
+      const r = await cambiarEstadoEntrega(id, estado);
+      if (r.error) toast.error(r.error);
+      else {
+        avisarCambioPedidos();
+        toast.success(mensaje);
+      }
+    });
+  const siguiente = pasos[actual + 1];
+  const anterior = actual > 0 ? pasos[actual - 1] : null;
+  const BOTON: Record<string, string> = {
+    preparing: "Empezar a preparar",
+    ready: "Marcar como listo",
+    on_the_way: "Salió a reparto",
+    delivered: "Marcar como entregado",
+  };
+  return (
+    <div className="grid gap-4">
+      <ol className="grid gap-2.5">
+        {pasos.map((p, i) => (
+          <li key={p.clave} className="flex items-center gap-3 text-sm">
+            <span
+              aria-hidden
+              className={`flex size-5 shrink-0 items-center justify-center rounded-full border-2 text-[11px] font-bold ${
+                i <= actual ? "border-transparent bg-tinta text-white" : "border-border bg-white"
+              }`}
+            >
+              {i <= actual ? "✓" : ""}
+            </span>
+            <span className={i <= actual ? "font-medium" : "text-muted-foreground"}>{p.texto}</span>
+            {p.hora && <span className="cifras ml-auto text-[12px] text-muted-foreground">{p.hora}</span>}
+            {i === actual && <span className="sr-only">(estado actual)</span>}
+          </li>
+        ))}
+      </ol>
+      <div className="flex flex-wrap items-center gap-3">
+        {siguiente && siguiente.clave !== "received" && (
+          <Button type="button" disabled={cambiando} onClick={() => cambiar(siguiente.clave, siguiente.texto)}>
+            {cambiando ? "Guardando…" : BOTON[siguiente.clave]}
+          </Button>
+        )}
+        {anterior && anterior.clave !== "received" && (
+          <button
+            type="button"
+            disabled={cambiando}
+            onClick={() => cambiar(anterior.clave, `Vuelto a «${anterior.texto}»`)}
+            className="text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          >
+            Volver a «{anterior.texto}»
+          </button>
+        )}
+      </div>
+      <p className="text-[12px] text-muted-foreground">El cliente lo ve al momento en la página de seguimiento de la tienda.</p>
     </div>
   );
 }

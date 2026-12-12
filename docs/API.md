@@ -44,6 +44,7 @@ Cada respuesta lleva `ETag`. Con `If-None-Match` devuelve **304** sin cuerpo. `C
 | `POST /cart` | Totales del carrito con descuentos, impuestos y tarifas de envío (ver abajo). `200 { cart }` |
 | `POST /checkouts` | **Clave de servidor** (`checkouts:write`). Crea el pago en Stripe (ver abajo). `201 { checkout: { id, status, url, expires_at, currency, total_cents, discount_cents, discount_codes } }` |
 | `GET /checkouts/{id}` | **Clave de servidor**. Estado del checkout y, si ya se pagó, su pedido: `{ checkout: { id, status, total_cents, amount_paid_cents, order } }` |
+| `GET /orders/{id}` | **Clave de servidor** (`orders:read`). Seguimiento del pedido (ver abajo): `{ order: { id, number, name, created_at, currency, phone, shipping_address, shipping_title, subtotal_cents, discount_cents, shipping_cents, tax_cents, total_cents, financial_status, payment_method, fulfillment_status, cancelled, delivery_status, delivery_times, custom_attributes, line_items } }` |
 | `POST /orders` | **Clave de servidor** (`orders:write`). Pedido contra entrega, en efectivo al recibirlo (ver abajo). `201 { order: { id, number, name, financial_status, payment_method, total_cents, … } }` |
 
 ### `POST /events` (analítica de sesiones)
@@ -236,3 +237,8 @@ Se configuran en **Configuración › Webhooks**: URL y temas. El secreto de fir
 - Entrega: justo después de cada cambio del panel (`after()`). Los reintentos van a 1 min, 5 min, 30 min, 2 h y 12 h, y luego quedan como fallidos. Un endpoint que falla 7 días seguidos se desactiva.
 - Reintentos programados: `POST /api/interno/webhooks` con `Authorization: Bearer <CRON_SECRET>`. En producción hay que llamarlo desde una tarea programada (pg_cron de Supabase o Vercel Cron): **pendiente de configurar al desplegar**.
 - En producción solo se admite `https` y nada de direcciones internas.
+
+## Seguimiento del pedido (`GET /orders/{id}`)
+
+Para la página «Tu pedido» de la tienda. `delivery_status`: `null` (recibido), `preparing`, `ready`, `on_the_way` o `delivered`; `delivery_times` trae la hora de cada paso. Lo cambia la tienda desde el detalle del pedido (tarjeta **Entrega** o **Recogida**: un botón para el paso siguiente y otro para deshacer el último; función `public.cambiar_estado_entrega`). «Listo», «En camino» y «Entregado» preparan antes los artículos pendientes, y «Marcar como preparado» deja el pedido en «Listo». Un pedido sin dirección o con una tarifa cuyo nombre contiene «recog» se trata como recogida (sin «En camino»). No devuelve el email ni notas internas, comentarios o etiquetas. La tienda decide a quién enseñárselo: el id del pedido no debe bastar (Banana's firma el enlace).
+
