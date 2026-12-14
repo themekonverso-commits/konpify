@@ -38,7 +38,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ tienda:
         : [];
       if (k) {
         if (evento.type === "checkout.session.completed" || evento.type === "checkout.session.async_payment_succeeded") {
-          await completarSiPagado(k.id, s);
+          await completarSiPagado(k.id, s, proveedor.stripe);
         } else if (evento.type === "checkout.session.expired") {
           await comoServicio((tx) => tx`update public.checkouts set status = 'expired' where id = ${k.id} and status = 'open'`);
         } else if (evento.type === "checkout.session.async_payment_failed") {

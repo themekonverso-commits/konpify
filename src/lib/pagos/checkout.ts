@@ -163,7 +163,9 @@ export async function crearCheckout(tienda: string, e: EntradaCheckout, idempote
       {
         mode: "payment",
         line_items: lineas,
-        ...(cupon ? { discounts: [{ coupon: cupon }] } : {}),
+        // Sin descuento de Konpify, el cliente puede escribir un código promocional de Stripe (Stripe no
+        // deja las dos cosas a la vez). Lo que descuente se apunta en el pedido al pagar.
+        ...(cupon ? { discounts: [{ coupon: cupon }] } : { allow_promotion_codes: true }),
         ...(calculo.requires_shipping && !datos.shipping_address
           ? {
               shipping_address_collection: { allowed_countries: [pais as Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry] },

@@ -132,9 +132,12 @@ export function mensajeStripe(error: unknown, porDefecto: string): string {
 }
 
 /** Datos del pago de una sesión de Checkout, en la forma que espera privado.completar_checkout. */
-export function datosDePago(s: Stripe.Checkout.Session) {
+export function datosDePago(s: Stripe.Checkout.Session, codigoPromocional: string | null = null) {
   const envio = s.collected_information?.shipping_details ?? null;
   return {
+    // Todo lo que descontó Stripe (el cupón de Konpify y, si lo hubo, el código promocional del cliente).
+    stripe_discount_cents: s.total_details?.amount_discount ?? 0,
+    stripe_discount_code: codigoPromocional,
     session_id: s.id,
     payment_intent: typeof s.payment_intent === "string" ? s.payment_intent : (s.payment_intent?.id ?? null),
     amount_paid_cents: s.amount_total,
@@ -149,14 +152,33 @@ export function datosDePago(s: Stripe.Checkout.Session) {
  * Completa (crea el pedido de) un checkout cuya sesión de Stripe está pagada. Idempotente: si ya
  * se completó, devuelve el mismo pedido. Lo llaman el webhook y la comprobación directa.
  */
-export async function completarSiPagado(checkout: string, s: Stripe.Checkout.Session): Promise<string | null> {
+export async function completarSiPagado(checkout: string, s: Stripe.Checkout.Session, stripe?: Stripe): Promise<string | null> {
   if (s.payment_status !== "paid" && s.payment_status !== "no_payment_required") return null;
+  const codigo = await codigoPromocional(s, stripe);
   const [{ id }] = await comoServicio(
-    (tx) => tx<{ id: string | null }[]>`select privado.completar_checkout(${checkout}, ${JSON.stringify(datosDePago(s))}::text::jsonb) as id`,
+    (tx) => tx<{ id: string | null }[]>`select privado.completar_checkout(${checkout}, ${JSON.stringify(datosDePago(s, codigo))}::text::jsonb) as id`,
   );
   // El pedido nuevo dispara los avisos orders/create a la tienda.
   if (id) programarEntregaWebhooks();
   return id;
+}
+
+/**
+ * El código que escribió el cliente en la página de pago (p. ej. «BIENVENIDA»), o null. El evento de
+ * Stripe trae solo el id del código promocional: se consulta su texto. Si falla, el descuento se
+ * apunta igual, sin el nombre.
+ */
+async function codigoPromocional(s: Stripe.Checkout.Session, stripe?: Stripe): Promise<string | null> {
+  const promo = s.discounts?.find((d) => d.promotion_code)?.promotion_code ?? null;
+  if (!promo) return null;
+  if (typeof promo !== "string") return promo.code ?? null;
+  if (!stripe) return null;
+  try {
+    return (await stripe.promotionCodes.retrieve(promo)).code ?? null;
+  } catch (error) {
+    console.error("[stripe] no se pudo leer el código promocional", promo, error instanceof Error ? error.message : error);
+    return null;
+  }
 }
 
 /** Comprueba en Stripe una sesión abierta y la completa o la marca como caducada. */
@@ -167,7 +189,7 @@ export async function sincronizarCheckout(tienda: string, checkout: string): Pro
   const p = await proveedorDeTienda(tienda);
   if (!p) return;
   const s = await p.stripe.checkout.sessions.retrieve(k.stripe_session_id);
-  if (s.status === "complete") await completarSiPagado(checkout, s);
+  if (s.status === "complete") await completarSiPagado(checkout, s, p.stripe);
   else if (s.status === "expired") await comoServicio((tx) => tx`update public.checkouts set status = 'expired' where id = ${checkout} and status = 'open'`);
 }
 

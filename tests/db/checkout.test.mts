@@ -136,3 +136,49 @@ test("la conexión de Stripe: solo el dueño la guarda y nadie lee los secretos"
   await comoUsuario(e.db, e.ana, (tx) => tx.query("select public.quitar_proveedor_pago($1)", [e.tienda]));
   assert.equal((await e.db.query("select 1 from public.payment_providers")).rows.length, 0);
 });
+
+test("un código promocional de Stripe rebaja el pedido y cuadra con lo cobrado", async () => {
+  const e = await escenario();
+  const k = await checkout(e, [{ variant_id: e.camiseta, quantity: 2 }]);
+  assert.equal(k.total, 4000 + 495);
+  // El cliente escribió BIENVENIDA en Stripe: −5,00 € (Stripe lo reparte también sobre la línea de envío).
+  const pedido = await completar(e, k.id, pago(k.total - 500, { stripe_discount_cents: 500, stripe_discount_code: "BIENVENIDA" }));
+  assert.ok(pedido);
+  const o = (await e.db.query<{ total_cents: string; discount_cents: string; order_discount_cents: string; discount_codes: string[]; total_received_cents: string }>(
+    "select total_cents, discount_cents, order_discount_cents, discount_codes, total_received_cents from public.orders where id = $1", [pedido],
+  )).rows[0];
+  assert.equal(Number(o.total_cents), k.total - 500);
+  assert.equal(Number(o.total_received_cents), k.total - 500);
+  assert.equal(Number(o.discount_cents), 500);
+  assert.equal(Number(o.order_discount_cents), 500);
+  assert.deepEqual(o.discount_codes, ["BIENVENIDA"]);
+  const lineas = (await e.db.query<{ d: string }>("select sum(total_discount_cents) as d from public.order_line_items where order_id = $1", [pedido])).rows[0];
+  assert.equal(Number(lineas.d), 500);
+  const app = (await e.db.query<{ title: string; amount_cents: string; repartido: string }>(
+    `select a.title, a.amount_cents, (select sum(amount_cents) from public.order_discount_allocations where application_id = a.id) as repartido
+     from public.order_discount_applications a where a.order_id = $1`, [pedido],
+  )).rows;
+  assert.deepEqual(app.map((r) => [r.title, Number(r.amount_cents), Number(r.repartido)]), [["BIENVENIDA", 500, 500]]);
+  // Cuadra: no hay aviso de diferencia, y sí queda en la cronología.
+  assert.equal((await e.db.query("select 1 from public.events where subject_id = $1 and kind = 'payment.mismatch'", [pedido])).rows.length, 0);
+  assert.equal((await e.db.query("select 1 from public.events where subject_id = $1 and kind = 'discount.stripe'", [pedido])).rows.length, 1);
+});
+
+test("el cupón que pone Konpify no se cuenta dos veces, y lo que no cabe en las líneas va al envío", async () => {
+  const e = await escenario();
+  // Con VERANO20 Konpify ya pasa un cupón a Stripe: amount_discount es ese mismo descuento.
+  const k = await checkout(e, [{ variant_id: e.camiseta, quantity: 2 }], ["VERANO20"]);
+  const desc = 4000 + 495 - k.total;
+  const p1 = await completar(e, k.id, pago(k.total, { stripe_discount_cents: desc, stripe_discount_code: null }));
+  const o1 = (await e.db.query<{ total_cents: string; discount_cents: string }>("select total_cents, discount_cents from public.orders where id = $1", [p1])).rows[0];
+  assert.deepEqual([Number(o1.total_cents), Number(o1.discount_cents)], [k.total, desc]);
+  assert.equal((await e.db.query("select 1 from public.events where subject_id = $1 and kind = 'discount.stripe'", [p1])).rows.length, 0);
+
+  // Un código del 100 %: 40 € de artículos y 4,95 € de envío.
+  const k2 = await checkout(e, [{ variant_id: e.camiseta, quantity: 2 }]);
+  const p2 = await completar(e, k2.id, pago(0, { stripe_discount_cents: k2.total, stripe_discount_code: "GRATIS" }));
+  const o2 = (await e.db.query<{ total_cents: string; order_discount_cents: string; shipping_discount_cents: string }>(
+    "select total_cents, order_discount_cents, shipping_discount_cents from public.orders where id = $1", [p2],
+  )).rows[0];
+  assert.deepEqual([Number(o2.total_cents), Number(o2.order_discount_cents), Number(o2.shipping_discount_cents)], [0, 4000, 495]);
+});
