@@ -4,6 +4,8 @@
  *
  *   node scripts/reparto/tienda-pruebas.mts            # prepara la tienda (sin pedidos nuevos)
  *   node scripts/reparto/tienda-pruebas.mts --pedido   # además crea un pedido de prueba y lo asigna
+ *   node scripts/reparto/tienda-pruebas.mts --emisor https://xxx.clerk.accounts.dev --origenes https://app.ejemplo,http://localhost:3096
+ *                                                      # guarda los datos de Clerk de la app (Configuración › Repartidores)
  *
  * Actúa como el dueño de la tienda indicada en --como (por defecto «banana's»), con las mismas funciones
  * que usa el panel. La clave «App de reparto» se guarda en ~/.config/konpify/pruebas-reparto-app (600) y
@@ -25,6 +27,9 @@ const env = Object.fromEntries(
 const url = env.DATABASE_URL_UNPOOLED || env.DATABASE_URL;
 if (!url) throw new Error("Falta DATABASE_URL_UNPOOLED en .env.produccion.local.");
 const como = process.argv.includes("--como") ? process.argv[process.argv.indexOf("--como") + 1] : "banana's";
+const opcion = (n: string) => (process.argv.includes(n) ? process.argv[process.argv.indexOf(n) + 1] : null);
+const emisor = opcion("--emisor")?.replace(/\/+$/, "") ?? null;
+const origenes = (opcion("--origenes") ?? "").split(",").map((o) => o.trim()).filter(Boolean);
 const ARCHIVO_CLAVE = join(homedir(), ".config", "konpify", "pruebas-reparto-app");
 const sql = postgres(url, { max: 1, prepare: false, onnotice: () => {} });
 
@@ -51,12 +56,19 @@ try {
     let [tarifa] = await tx<{ id: string }[]>`select id from public.shipping_rates where store_id = ${tienda} and name = 'Domicilio'`;
     if (!tarifa) [tarifa] = await tx<{ id: string }[]>`insert into public.shipping_rates (store_id, name, price_cents, country_codes) values (${tienda}, 'Domicilio', 0, '{ES}') returning id`;
 
+    // Emails de prueba de Clerk (+clerk_test): Clerk no acepta dominios .test.
     const repartidor = async (nombre: string, email: string) => {
-      const [c] = await tx<{ id: string }[]>`select id from public.couriers where store_id = ${tienda} and lower(email) = ${email}`;
-      return c?.id ?? (await tx<{ id: string }[]>`select public.guardar_repartidor(${tienda}, null, ${nombre}, null, ${email}, 'moto', true) as id`)[0].id;
+      const [c] = await tx<{ id: string; email: string }[]>`select id, email from public.couriers where store_id = ${tienda} and name = ${nombre}`;
+      if (c && c.email.toLowerCase() === email) return c.id;
+      return (await tx<{ id: string }[]>`select public.guardar_repartidor(${tienda}, ${c?.id ?? null}, ${nombre}, null, ${email}, 'moto', true) as id`)[0].id;
     };
-    const uno = await repartidor("Repartidor de prueba 1", "reparto1@pruebas-reparto.test");
-    await repartidor("Repartidor de prueba 2", "reparto2@pruebas-reparto.test");
+    const uno = await repartidor("Repartidor de prueba 1", "reparto1+clerk_test@example.com");
+    await repartidor("Repartidor de prueba 2", "reparto2+clerk_test@example.com");
+
+    if (emisor) {
+      // Punto de salida de prueba: el barrio de San Pablo (Sevilla), sin dirección concreta.
+      await tx`select public.guardar_ajustes_reparto(${tienda}, 'recoger', ${emisor}, ${`${emisor}/.well-known/jwks.json`}, ${origenes}::text[], 'Local de pruebas · San Pablo', 37.3989, -5.9585)`;
+    }
 
     let claveNueva = false;
     const [k] = await tx<{ id: string }[]>`select id from public.api_keys where store_id = ${tienda} and name = 'App de reparto (pruebas)' and revoked_at is null`;
@@ -88,6 +100,7 @@ try {
            (select count(*)::int from public.deliveries where store_id = ${r.tienda} and status in ('asignada','aceptada','en_camino','en_destino')) as vivas`;
   console.log(`▲ pruebas-reparto ${r.nueva ? "creada" : "ya existía"} · ${n.repartidores} repartidores · ${n.pedidos} pedidos · ${n.vivas} entregas vivas`);
   console.log(`  clave «App de reparto»: ${r.claveNueva ? "nueva, guardada" : "sin cambios"} en ~/.config/konpify/pruebas-reparto-app`);
+  if (emisor) console.log(`  Clerk guardado: ${emisor} · orígenes ${origenes.join(", ") || "(ninguno)"}`);
   if (r.pedido) console.log(`  pedido de prueba ${r.pedido.name} asignado · entrega ${r.entrega}`);
 } finally {
   await sql.end();
