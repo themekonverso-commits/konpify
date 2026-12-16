@@ -4,6 +4,8 @@
  *
  *   node scripts/reparto/tienda-pruebas.mts            # prepara la tienda (sin pedidos nuevos)
  *   node scripts/reparto/tienda-pruebas.mts --pedido   # además crea un pedido de prueba y lo asigna
+ *   … --pedido --pagado     # el pedido nace ya pagado (como los de tarjeta)
+ *   … --pedido --efectivo   # contra entrega: «paga con 20» y su cambio
  *   node scripts/reparto/tienda-pruebas.mts --emisor https://xxx.clerk.accounts.dev --origenes https://app.ejemplo,http://localhost:3096
  *                                                      # guarda los datos de Clerk de la app (Configuración › Repartidores)
  *
@@ -82,6 +84,7 @@ try {
     }
 
     let pedido: { id: string; name: string } | null = null;
+    let pedidoEfectivo: string | null = null;
     let entrega: string | null = null;
     if (process.argv.includes("--pedido")) {
       // Direcciones reales de Sevilla en barrios distintos, para que la ruta tenga sentido en el mapa.
@@ -92,13 +95,20 @@ try {
       const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from public.orders where store_id = ${tienda}`;
       const [calle, piso, cp] = DIRECCIONES[n % DIRECCIONES.length];
       const envio = { first_name: "PRUEBA", last_name: "No preparar", address1: calle, address2: piso, city: "Sevilla", zip: cp, country_code: "ES" };
-      const [o] = await tx<{ id: string }[]>`select public.crear_pedido_manual(${tienda}, ${JSON.stringify([{ variant_id: v.id, quantity: 1 }])}::text::jsonb, ${tarifa.id}, null, null, '+34600000000', ${JSON.stringify(envio)}::text::jsonb, false, 'PEDIDO DE PRUEBA DE REPARTO · no preparar', '{test}') as id`;
+      const [o] = await tx<{ id: string }[]>`select public.crear_pedido_manual(${tienda}, ${JSON.stringify([{ variant_id: v.id, quantity: 1 }])}::text::jsonb, ${tarifa.id}, null, null, '+34600000000', ${JSON.stringify(envio)}::text::jsonb, ${process.argv.includes("--pagado")}, 'PEDIDO DE PRUEBA DE REPARTO · no preparar', '{test}') as id`;
       [pedido] = await tx<{ id: string; name: string }[]>`select id, name from public.orders where id = ${o.id}`;
+      pedidoEfectivo = process.argv.includes("--efectivo") ? o.id : null;
       entrega = (await tx<{ id: string }[]>`select public.reparto_asignar(${o.id}, ${uno}) as id`)[0].id;
     }
-    return { tienda, nueva, claveNueva, pedido, entrega, uno };
+    return { tienda, nueva, claveNueva, pedido, entrega, uno, pedidoEfectivo };
   });
 
+  // Contra entrega, como los de la web de banana's: método y «paga con» en el propio pedido (solo esta tienda).
+  if (r.pedidoEfectivo) {
+    await sql`update public.orders set payment_method = 'cash_on_delivery',
+      custom_attributes = ${JSON.stringify([{ key: "paga_con", value: "20" }, { key: "cambio", value: "12,50" }])}::text::jsonb
+      where id = ${r.pedidoEfectivo} and store_id = ${r.tienda}`;
+  }
   // Marcados como de prueba para que no cuenten en ninguna cifra (solo esta tienda).
   await sql`update public.orders set test = true where store_id = ${r.tienda} and not test`;
   const [n] = await sql<{ pedidos: number; repartidores: number; vivas: number }[]>`
