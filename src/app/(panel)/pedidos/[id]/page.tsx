@@ -12,7 +12,9 @@ import { PAISES } from "@/lib/clientes/esquemas";
 import { comoUsuario } from "@/lib/db/sesion";
 import { ESTADO_PAGO, ESTADO_PREPARACION, METODO_PAGO, MOTIVOS_CANCELACION, ORIGEN } from "@/lib/pedidos/estados";
 import { tiendaActiva } from "@/lib/tiendas";
+import { METODO_COBRO, VIVAS } from "@/lib/reparto/estados";
 import { AccionesPedido, EntregaPedido, FormComentario, FormNotas } from "./acciones-pedido";
+import { RepartoPedido } from "./reparto-pedido";
 
 export const metadata: Metadata = { title: "Pedido" };
 
@@ -77,7 +79,12 @@ type Linea = {
   product_id: string | null;
 };
 
-type Evento = { id: string; kind: string; message: string; is_comment: boolean; author_type: string; author_id: string | null; created_at: Date };
+type Evento = { id: string; kind: string; message: string; is_comment: boolean; author_type: string; author_id: string | null; created_at: Date; critical: boolean };
+type EntregaFila = {
+  status: string; courier_id: string; repartidor: string; phone: string | null; assigned_at: Date; accepted_at: Date | null; picked_up_at: Date | null;
+  started_at: Date | null; arrived_at: Date | null; delivered_at: Date | null; failed_at: Date | null; reject_reason: string | null; fail_reason: string | null;
+  collected_method: string | null; collected_amount_cents: string | null;
+};
 
 async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -101,13 +108,23 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
     const preparaciones = await tx<{ id: string; tracking_company: string | null; tracking_number: string | null; tracking_url: string | null; created_at: Date }[]>`
       select id, tracking_company, tracking_number, tracking_url, created_at from public.fulfillments where order_id = ${id} order by created_at`;
     const eventos = await tx<Evento[]>`
-      select e.id, e.kind, e.message, e.is_comment, e.author_type, e.author_id, e.created_at
+      select e.id, e.kind, e.message, e.is_comment, e.author_type, e.author_id, e.created_at, e.critical
       from public.events e
       where e.subject_type = 'order' and e.subject_id = ${id} order by e.created_at desc, e.id desc limit 200`;
-    return { o, lineas, envio, descuentos, preparaciones, eventos, yo: usuario.id };
+    // Reparto: la última entrega del pedido (viva o no) y los repartidores a los que se puede asignar.
+    const [entrega] = await tx<EntregaFila[]>`
+      select d.status, d.courier_id, c.name as repartidor, c.phone, d.assigned_at, d.accepted_at, d.picked_up_at, d.started_at, d.arrived_at,
+        d.delivered_at, d.failed_at, d.reject_reason, d.fail_reason, d.collected_method, d.collected_amount_cents
+      from public.deliveries d join public.couriers c on c.id = d.courier_id
+      where d.order_id = ${id} order by d.created_at desc limit 1`;
+    const repartidores = await tx<{ id: string; name: string; en_curso: number }[]>`
+      select c.id, c.name,
+        (select count(*)::int from public.deliveries d where d.courier_id = c.id and d.status in ('asignada', 'aceptada', 'en_camino', 'en_destino')) as en_curso
+      from public.couriers c where c.store_id = ${tienda.id} and c.active order by c.name`;
+    return { o, lineas, envio, descuentos, preparaciones, eventos, entrega, repartidores, yo: usuario.id };
   });
   if (!datos) notFound();
-  const { o, lineas, envio, descuentos, preparaciones, eventos, yo } = datos;
+  const { o, lineas, envio, descuentos, preparaciones, eventos, entrega, repartidores, yo } = datos;
   const dinero = (c: string | number) => formatoDinero(Number(c), o.currency, tienda.locale);
 
   const recibido = Number(o.total_received_cents);
@@ -127,6 +144,12 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
     ...(recogida ? [] : [{ clave: "on_the_way" as const, texto: "En camino", hora: hora(o.on_the_way_at) }]),
     { clave: "delivered" as const, texto: recogida ? "Recogido" : "Entregado", hora: hora(o.delivered_at) },
   ];
+  const horasReparto = entrega
+    ? ([
+        ["Asignado", entrega.assigned_at], ["Aceptado", entrega.accepted_at], ["Recogido", entrega.picked_up_at], ["Salió", entrega.started_at],
+        ["Llegó", entrega.arrived_at], ["Entregado", entrega.delivered_at], ["No entregado", entrega.failed_at],
+      ] as const).flatMap(([texto, d]) => (d ? [{ texto, hora: fechaHora.format(d) }] : []))
+    : [];
   const pasoActual = Math.max(0, pasosEntrega.findIndex((p) => p.clave === (o.delivery_status ?? "received")));
 
   return (
@@ -261,13 +284,14 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
                 <li key={e.id} className="relative text-sm">
                   <span
                     aria-hidden
-                    className={`absolute top-1.5 -left-[25px] size-2.5 rounded-full border-2 border-card ${e.is_comment ? "bg-primary" : "bg-tinta"}`}
+                    className={`absolute top-1.5 -left-[25px] size-2.5 rounded-full border-2 border-card ${e.is_comment || e.critical ? "bg-primary" : "bg-tinta"}`}
                   />
-                  <p className={e.is_comment ? "rounded-lg bg-muted px-3 py-2 whitespace-pre-wrap" : ""}>{e.message}</p>
+                  <p className={e.is_comment ? "rounded-lg bg-muted px-3 py-2 whitespace-pre-wrap" : e.critical ? "rounded-lg bg-rojo-suave px-3 py-2 font-medium text-rojo-texto" : ""}>{e.message}</p>
                   <p className="mt-0.5 text-[12px] text-muted-foreground">
                     {fechaCorta.format(e.created_at)}
                     {e.author_type === "staff" && (e.author_id === yo ? " · Tú" : " · Personal de la tienda")}
                     {e.author_type === "system" && " · Konpify"}
+                    {e.author_type === "api" && e.kind.startsWith("delivery.") && " · App de reparto"}
                   </p>
                 </li>
               ))}
@@ -279,6 +303,31 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           {!cancelado && (
             <Tarjeta titulo={recogida ? "Recogida" : "Entrega"}>
               <EntregaPedido id={o.id} pasos={pasosEntrega} actual={pasoActual} />
+            </Tarjeta>
+          )}
+          {!cancelado && !recogida && (o.delivery_status !== "delivered" || entrega) && (
+            <Tarjeta titulo="Repartidor">
+              <RepartoPedido
+                key={`${entrega?.courier_id ?? ""}-${entrega?.status ?? ""}`}
+                id={o.id}
+                repartidores={o.delivery_status === "delivered" ? [] : repartidores.map((r) => ({ id: r.id, nombre: r.name, enCurso: r.en_curso }))}
+                entrega={
+                  entrega
+                    ? {
+                        estado: entrega.status,
+                        repartidorId: entrega.courier_id,
+                        repartidor: entrega.repartidor,
+                        telefono: entrega.phone,
+                        viva: (VIVAS as readonly string[]).includes(entrega.status),
+                        horas: horasReparto,
+                        motivo: entrega.fail_reason ?? entrega.reject_reason,
+                        cobro: entrega.collected_method
+                          ? `Cobró ${dinero(entrega.collected_amount_cents ?? 0)} ${METODO_COBRO[entrega.collected_method] ?? ""}`
+                          : null,
+                      }
+                    : null
+                }
+              />
             </Tarjeta>
           )}
           <Tarjeta titulo="Notas">

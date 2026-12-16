@@ -20,7 +20,8 @@ import {
 } from "@/lib/avisos/preferencias";
 
 type Pedido = { id: string; nombre: string; total_cents: number; moneda: string; prueba: boolean; metodo_pago?: string | null; cliente: string | null; creado: string };
-type Respuesta = { tienda: string; ahora: string; sonido: string | null; pedidos: Pedido[]; locale: string };
+type Incidencia = { id: string; tipo: string; mensaje: string; pedido: string; nombre: string };
+type Respuesta = { tienda: string; ahora: string; sonido: string | null; pedidos: Pedido[]; incidencias?: Incidencia[]; locale: string };
 
 const INTERVALO = 10_000;
 const PREFIJO = /^\(\d+\)\s/;
@@ -142,6 +143,28 @@ export function AvisadorPedidos() {
       }
     }
 
+    /** Un repartidor rechaza un pedido o no puede entregarlo: aviso que no se cierra solo. */
+    async function avisarIncidencias(lista: Incidencia[], prefs: PreferenciasAvisos) {
+      if (prefs.sonido && !(await reproducirSonido(prefs.volumen))) setBloqueado(true);
+      for (const i of lista) {
+        const titulo = i.tipo === "delivery.failed" ? `Pedido ${i.nombre} no entregado` : `Pedido ${i.nombre} sin repartidor`;
+        const ruta = `/pedidos/${i.pedido}`;
+        toast.error(titulo, { description: i.mensaje, duration: Infinity, closeButton: true, action: { label: "Ver", onClick: () => routerRef.current.push(ruta) } });
+        if (!prefs.notificaciones) continue;
+        const puente = puenteEscritorio();
+        if (puente) puente.notificar({ titulo, cuerpo: i.mensaje, ruta });
+        else if ("Notification" in window && Notification.permission === "granted") {
+          const n = new Notification(titulo, { body: i.mensaje, icon: "/marca/konpify-icono-192.png", tag: `konpify-incidencia-${i.id}`, silent: true });
+          n.onclick = () => {
+            window.focus();
+            routerRef.current.push(ruta);
+            n.close();
+          };
+        }
+      }
+      if (location.pathname.startsWith("/pedidos") && document.visibilityState === "visible") routerRef.current.refresh();
+    }
+
     async function bucle() {
       let cursor: string | null = null;
       let tienda: string | null = null;
@@ -164,6 +187,9 @@ export function AvisadorPedidos() {
             const prefs = leerPreferencias();
             const aAvisar = nuevos.filter((p) => prefs.prueba || !p.prueba);
             if (aAvisar.length > 0) await avisar(aAvisar, d.locale, prefs);
+            const incidencias = (d.incidencias ?? []).filter((i) => !vistos.has(`i:${i.id}`));
+            for (const i of incidencias) vistos.add(`i:${i.id}`);
+            if (incidencias.length > 0) await avisarIncidencias(incidencias, prefs);
           }
           cursor = d.ahora;
           espera = INTERVALO;

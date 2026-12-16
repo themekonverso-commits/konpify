@@ -2,6 +2,7 @@ import { InboxIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Pagina } from "@/components/panel/pagina";
 import { SinTienda } from "@/components/panel/sin-tienda";
@@ -56,6 +57,9 @@ type Fila = {
   closed_at: Date | null;
   source_name: string;
   articulos: number;
+  repartidor: string | null;
+  reparto: string | null;
+  domicilio: boolean;
 };
 
 const fecha = new Intl.DateTimeFormat("es-ES", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Madrid" });
@@ -67,14 +71,28 @@ async function Lista({ searchParams }: { searchParams: Params }) {
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
   const filtro: FiltroPedidos = typeof sp.estado === "string" && sp.estado in FILTROS_PEDIDOS ? (sp.estado as FiltroPedidos) : "todos";
   const numero = q.replace(/^#/, "");
+  // Filtro por repartidor: un id, o «sin» para los pedidos a domicilio por repartir que aún no tienen.
+  const rp = typeof sp.repartidor === "string" && (sp.repartidor === "sin" || z.uuid().safeParse(sp.repartidor).success) ? sp.repartidor : "";
 
+  const repartidores = await comoUsuario((tx) => tx<{ id: string; name: string; active: boolean }[]>`
+    select id, name, active from public.couriers where store_id = ${tienda.id} order by active desc, name`);
   const filas = await comoUsuario(
     (tx) => tx<Fila[]>`
       select o.id, o.name, o.processed_at, o.total_cents, o.financial_status, o.payment_method, o.fulfillment_status, o.cancelled_at, o.closed_at, o.source_name,
         coalesce(nullif(btrim(c.first_name || ' ' || c.last_name), ''), c.email, o.email, nullif(btrim(concat(o.shipping_address ->> 'first_name', ' ', o.shipping_address ->> 'last_name')), '')) as cliente,
-        (select coalesce(sum(quantity), 0)::int from public.order_line_items l where l.order_id = o.id) as articulos
+        (select coalesce(sum(quantity), 0)::int from public.order_line_items l where l.order_id = o.id) as articulos,
+        d.repartidor, d.status as reparto,
+        (o.shipping_address is not null and not exists (select 1 from public.order_shipping_lines s where s.order_id = o.id and s.title ~* 'recog')) as domicilio
       from public.orders o left join public.customers c on c.id = o.customer_id
+      left join lateral (
+        select x.status, x.courier_id, k.name as repartidor from public.deliveries x join public.couriers k on k.id = x.courier_id
+        where x.order_id = o.id order by x.created_at desc limit 1
+      ) d on true
       where o.store_id = ${tienda.id}
+        ${rp === "sin" ? tx`and o.cancelled_at is null and o.delivery_status is distinct from 'delivered' and o.shipping_address is not null
+              and not exists (select 1 from public.order_shipping_lines s where s.order_id = o.id and s.title ~* 'recog')
+              and (d.status is null or d.status not in ('asignada', 'aceptada', 'en_camino', 'en_destino'))` : tx``}
+        ${rp && rp !== "sin" ? tx`and d.courier_id = ${rp} and d.status <> 'cancelada'` : tx``}
         ${filtro === "sin-preparar" ? tx`and o.fulfillment_status in ('unfulfilled', 'partially_fulfilled') and o.cancelled_at is null and o.closed_at is null` : tx``}
         ${filtro === "sin-pagar" ? tx`and o.financial_status in ('pending', 'authorized', 'partially_paid') and o.cancelled_at is null` : tx``}
         ${filtro === "abiertos" ? tx`and o.closed_at is null and o.cancelled_at is null` : tx``}
@@ -90,7 +108,7 @@ async function Lista({ searchParams }: { searchParams: Params }) {
       order by o.processed_at desc limit 250`,
   );
 
-  if (filas.length === 0 && !q && filtro === "todos") {
+  if (filas.length === 0 && !q && !rp && filtro === "todos") {
     return (
       <section className="flex flex-col items-center rounded-xl border bg-card px-6 py-14 text-center shadow-xs">
         <span className="flex size-12 items-center justify-center rounded-xl bg-rojo-suave text-rojo-texto">
@@ -111,6 +129,7 @@ async function Lista({ searchParams }: { searchParams: Params }) {
     const p = new URLSearchParams();
     if (estado !== "todos") p.set("estado", estado);
     if (q) p.set("q", q);
+    if (rp) p.set("repartidor", rp);
     const s = p.toString();
     return s ? `/pedidos?${s}` : "/pedidos";
   };
@@ -142,6 +161,27 @@ async function Lista({ searchParams }: { searchParams: Params }) {
           placeholder="Buscar por número, cliente, email, producto o SKU"
           className="h-8 min-w-0 flex-1 bg-transparent text-base outline-none md:text-sm"
         />
+        {repartidores.length > 0 && (
+          <>
+            <select
+              name="repartidor"
+              defaultValue={rp}
+              aria-label="Filtrar por repartidor"
+              className="h-8 max-w-[11rem] shrink-0 rounded-lg border border-input bg-white px-2 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-[13px]"
+            >
+              <option value="">Repartidor: todos</option>
+              <option value="sin">Sin repartidor</option>
+              {repartidores.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+            <Button type="submit" size="sm" variant="outline" className="shrink-0">
+              Filtrar
+            </Button>
+          </>
+        )}
       </form>
       {filas.length === 0 ? (
         <div className="px-5 py-12 text-center">
@@ -154,6 +194,7 @@ async function Lista({ searchParams }: { searchParams: Params }) {
         <TablaPedidos
           key={filas.map((f) => f.id).join()}
           esDueno={tienda.role === "owner"}
+          repartidores={repartidores.filter((r) => r.active).map((r) => ({ id: r.id, nombre: r.name }))}
           filas={filas.map((o) => ({
             id: o.id,
             name: o.name,
@@ -167,6 +208,9 @@ async function Lista({ searchParams }: { searchParams: Params }) {
             archivado: o.closed_at !== null && o.cancelled_at === null,
             source_name: o.source_name,
             articulos: o.articulos,
+            repartidor: o.repartidor,
+            reparto: o.reparto,
+            domicilio: o.domicilio,
           }))}
         />
       )}

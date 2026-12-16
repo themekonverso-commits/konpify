@@ -11,6 +11,7 @@ const SECCIONES = [
   { titulo: "Metacampos y metaobjetos", descripcion: "Definiciones de los campos propios y de los contenidos estructurados.", bloque: "3", href: "/configuracion/datos-personalizados" },
   { titulo: "Webhooks", descripcion: "Avisos a tu tienda cuando cambia el catálogo o entra un pedido.", bloque: "4", href: "/configuracion/webhooks" },
   { titulo: "Envío e impuestos", descripcion: "Tarifas de envío y tipos de IVA.", bloque: "5", href: "/configuracion/envio" },
+  { titulo: "Repartidores", descripcion: "Quién reparte los pedidos a domicilio y los ajustes de la app de reparto.", href: "/configuracion/repartidores" },
   { titulo: "Pagos", descripcion: "Tu cuenta de Stripe para cobrar los checkouts, con la clave cifrada en el servidor.", bloque: "6", href: "/configuracion/pagos" },
   { titulo: "Notificaciones", descripcion: "Sonido y aviso en este ordenador cada vez que entra un pedido.", href: "/configuracion/notificaciones" },
 ];

@@ -21,6 +21,8 @@ import { Pastilla } from "@/components/panel/pastilla";
 import { accionMasivaPedidos } from "@/lib/pedidos/acciones";
 import { avisarCambioPedidos } from "@/lib/avisos/contador-pedidos";
 import { ESTADO_PAGO, ESTADO_PREPARACION, METODO_PAGO, ORIGEN } from "@/lib/pedidos/estados";
+import { asignarRepartidorVarios } from "@/lib/reparto/acciones";
+import { ESTADO_REPARTO } from "@/lib/reparto/estados";
 import { cn } from "@/lib/utils";
 
 export type FilaPedido = {
@@ -36,6 +38,9 @@ export type FilaPedido = {
   archivado: boolean;
   source_name: string;
   articulos: number;
+  repartidor: string | null;
+  reparto: string | null;
+  domicilio: boolean;
 };
 
 type Accion = Parameters<typeof accionMasivaPedidos>[1];
@@ -49,8 +54,9 @@ const MENSAJE: Record<Accion, (n: number) => string> = {
   eliminar: (n) => `${n} ${n === 1 ? "pedido eliminado" : "pedidos eliminados"}`,
 };
 
-export function TablaPedidos({ filas, esDueno = false }: { filas: FilaPedido[]; esDueno?: boolean }) {
+export function TablaPedidos({ filas, esDueno = false, repartidores = [] }: { filas: FilaPedido[]; esDueno?: boolean; repartidores?: { id: string; nombre: string }[] }) {
   const [elegidos, setElegidos] = useState<string[]>([]);
+  const [repartidor, setRepartidor] = useState("");
   const [etiqueta, setEtiqueta] = useState("");
   const [trabajando, empezar] = useTransition();
   const todos = filas.length > 0 && elegidos.length === filas.length;
@@ -69,6 +75,19 @@ export function TablaPedidos({ filas, esDueno = false }: { filas: FilaPedido[]; 
       else toast.success(MENSAJE[accion](n));
       setElegidos([]);
       setEtiqueta("");
+    });
+
+  const asignar = () =>
+    empezar(async () => {
+      const r = await asignarRepartidorVarios(elegidos, repartidor);
+      if (r.error) return void toast.error(r.error);
+      avisarCambioPedidos();
+      const n = r.n ?? 0;
+      const nombre = repartidores.find((x) => x.id === repartidor)?.nombre ?? "el repartidor";
+      if (n === 0) toast.info("Ninguno se pudo asignar: solo pedidos a domicilio, sin cancelar ni entregar.");
+      else toast.success(`${n} ${n === 1 ? "pedido asignado" : "pedidos asignados"} a ${nombre}${n < elegidos.length ? ` (${elegidos.length - n} no se podían)` : ""}`);
+      setElegidos([]);
+      setRepartidor("");
     });
 
   return (
@@ -101,6 +120,26 @@ export function TablaPedidos({ filas, esDueno = false }: { filas: FilaPedido[]; 
                 Quitar
               </Button>
             </span>
+            {repartidores.length > 0 && (
+              <span className="flex items-center gap-1">
+                <select
+                  value={repartidor}
+                  onChange={(e) => setRepartidor(e.target.value)}
+                  aria-label="Repartidor para los pedidos seleccionados"
+                  className="h-7 max-w-[10rem] rounded-lg border border-input bg-white px-2 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-[13px]"
+                >
+                  <option value="">Repartidor…</option>
+                  {repartidores.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.nombre}
+                    </option>
+                  ))}
+                </select>
+                <Button size="sm" variant="outline" disabled={trabajando || !repartidor} onClick={asignar}>
+                  Asignar repartidor
+                </Button>
+              </span>
+            )}
             {esDueno && (
               <AlertDialog>
                 <AlertDialogTrigger asChild>
@@ -146,7 +185,7 @@ export function TablaPedidos({ filas, esDueno = false }: { filas: FilaPedido[]; 
           </div>
         </div>
       )}
-      <table className="w-full min-w-[860px] text-sm">
+      <table className="w-full min-w-[980px] text-sm">
         <thead className="text-left text-[13px] text-muted-foreground">
           <tr className="border-b">
             <th className="w-10 px-3 py-2.5">
@@ -163,6 +202,7 @@ export function TablaPedidos({ filas, esDueno = false }: { filas: FilaPedido[]; 
             <th className="px-2 py-2.5 text-right font-medium">Total</th>
             <th className="px-2 py-2.5 font-medium">Estado del pago</th>
             <th className="px-2 py-2.5 font-medium">Preparación</th>
+            <th className="px-2 py-2.5 font-medium">Repartidor</th>
             <th className="px-2 py-2.5 pr-4 text-right font-medium">Artículos</th>
           </tr>
         </thead>
@@ -199,6 +239,18 @@ export function TablaPedidos({ filas, esDueno = false }: { filas: FilaPedido[]; 
                 </td>
                 <td className="px-2 py-2.5">
                   {o.cancelado ? <Pastilla>Cancelado</Pastilla> : <Pastilla tono={prep?.tono}>{prep?.texto ?? o.fulfillment_status}</Pastilla>}
+                </td>
+                <td className="px-2 py-2.5">
+                  {o.repartidor && o.reparto && o.reparto !== "cancelada" ? (
+                    <>
+                      <span className="block whitespace-nowrap">{o.repartidor}</span>
+                      <Pastilla tono={ESTADO_REPARTO[o.reparto]?.tono} className="mt-0.5">
+                        {ESTADO_REPARTO[o.reparto]?.texto ?? o.reparto}
+                      </Pastilla>
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground">{o.domicilio && !o.cancelado ? "Sin repartidor" : "—"}</span>
+                  )}
                 </td>
                 <td className="cifras px-2 py-2.5 pr-4 text-right">{o.articulos}</td>
               </tr>
