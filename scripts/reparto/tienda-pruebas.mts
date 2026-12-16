@@ -84,7 +84,14 @@ try {
     let pedido: { id: string; name: string } | null = null;
     let entrega: string | null = null;
     if (process.argv.includes("--pedido")) {
-      const envio = { first_name: "PRUEBA", last_name: "No preparar", address1: "Calle Feria 12", address2: "Piso 1", city: "Sevilla", zip: "41003", country_code: "ES" };
+      // Direcciones reales de Sevilla en barrios distintos, para que la ruta tenga sentido en el mapa.
+      const DIRECCIONES = [
+        ["Calle Feria 12", "Piso 1", "41003"], ["Calle San Jacinto 40", "2º B", "41010"], ["Avenida de la Buhaira 10", "Portal 2, 4º A", "41018"],
+        ["Calle Asunción 30", "1º Izq", "41011"], ["Avenida de Kansas City 20", "Bajo", "41007"], ["Calle Luis Montoto 100", "3º C", "41018"],
+      ];
+      const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from public.orders where store_id = ${tienda}`;
+      const [calle, piso, cp] = DIRECCIONES[n % DIRECCIONES.length];
+      const envio = { first_name: "PRUEBA", last_name: "No preparar", address1: calle, address2: piso, city: "Sevilla", zip: cp, country_code: "ES" };
       const [o] = await tx<{ id: string }[]>`select public.crear_pedido_manual(${tienda}, ${JSON.stringify([{ variant_id: v.id, quantity: 1 }])}::text::jsonb, ${tarifa.id}, null, null, '+34600000000', ${JSON.stringify(envio)}::text::jsonb, false, 'PEDIDO DE PRUEBA DE REPARTO · no preparar', '{test}') as id`;
       [pedido] = await tx<{ id: string; name: string }[]>`select id, name from public.orders where id = ${o.id}`;
       entrega = (await tx<{ id: string }[]>`select public.reparto_asignar(${o.id}, ${uno}) as id`)[0].id;
