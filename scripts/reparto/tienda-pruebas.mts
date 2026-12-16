@@ -67,7 +67,7 @@ try {
 
     if (emisor) {
       // Punto de salida de prueba: el barrio de San Pablo (Sevilla), sin dirección concreta.
-      await tx`select public.guardar_ajustes_reparto(${tienda}, 'recoger', ${emisor}, ${`${emisor}/.well-known/jwks.json`}, ${origenes}::text[], 'Local de pruebas · San Pablo', 37.3989, -5.9585)`;
+      await tx`select public.guardar_ajustes_reparto(${tienda}, 'aceptar', ${emisor}, ${`${emisor}/.well-known/jwks.json`}, ${origenes}::text[], 'Local de pruebas · San Pablo', 37.3989, -5.9585)`;
     }
 
     let claveNueva = false;
@@ -101,6 +101,13 @@ try {
   console.log(`▲ pruebas-reparto ${r.nueva ? "creada" : "ya existía"} · ${n.repartidores} repartidores · ${n.pedidos} pedidos · ${n.vivas} entregas vivas`);
   console.log(`  clave «App de reparto»: ${r.claveNueva ? "nueva, guardada" : "sin cambios"} en ~/.config/konpify/pruebas-reparto-app`);
   if (emisor) console.log(`  Clerk guardado: ${emisor} · orígenes ${origenes.join(", ") || "(ninguno)"}`);
+  if (process.argv.includes("--estado")) {
+    const filas = await sql<{ name: string; delivery_status: string | null; financial_status: string; entrega: string | null }[]>`
+      select o.name, o.delivery_status, o.financial_status,
+             (select d.status from public.deliveries d where d.order_id = o.id order by d.assigned_at desc limit 1) as entrega
+      from public.orders o where o.store_id = ${r.tienda} order by o.number desc limit 8`;
+    for (const f of filas) console.log(`  ${f.name} · pedido: ${f.delivery_status ?? "recibido"} · pago: ${f.financial_status} · entrega: ${f.entrega ?? "sin repartidor"}`);
+  }
   if (r.pedido) console.log(`  pedido de prueba ${r.pedido.name} asignado · entrega ${r.entrega}`);
 } finally {
   await sql.end();
