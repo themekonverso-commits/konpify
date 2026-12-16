@@ -6,6 +6,8 @@
  *   node scripts/reparto/tienda-pruebas.mts --pedido   # además crea un pedido de prueba y lo asigna
  *   … --pedido --pagado     # el pedido nace ya pagado (como los de tarjeta)
  *   … --pedido --efectivo   # contra entrega: «paga con 20» y su cambio
+ *   … --pedido --repartidor 2   # lo asigna al repartidor de prueba 2 (por defecto, el 1)
+ *   … --reasignar 1014 --repartidor 2   # pasa un pedido que ya existe a otro repartidor
  *   node scripts/reparto/tienda-pruebas.mts --emisor https://xxx.clerk.accounts.dev --origenes https://app.ejemplo,http://localhost:3096
  *                                                      # guarda los datos de Clerk de la app (Configuración › Repartidores)
  *
@@ -65,7 +67,8 @@ try {
       return (await tx<{ id: string }[]>`select public.guardar_repartidor(${tienda}, ${c?.id ?? null}, ${nombre}, null, ${email}, 'moto', true) as id`)[0].id;
     };
     const uno = await repartidor("Repartidor de prueba 1", "reparto1+clerk_test@example.com");
-    await repartidor("Repartidor de prueba 2", "reparto2+clerk_test@example.com");
+    const dos = await repartidor("Repartidor de prueba 2", "reparto2+clerk_test@example.com");
+    const elegido = opcion("--repartidor") === "2" ? dos : uno;
 
     if (emisor) {
       // Punto de salida de prueba: el barrio de San Pablo (Sevilla), sin dirección concreta.
@@ -98,7 +101,14 @@ try {
       const [o] = await tx<{ id: string }[]>`select public.crear_pedido_manual(${tienda}, ${JSON.stringify([{ variant_id: v.id, quantity: 1 }])}::text::jsonb, ${tarifa.id}, null, null, '+34600000000', ${JSON.stringify(envio)}::text::jsonb, ${process.argv.includes("--pagado")}, 'PEDIDO DE PRUEBA DE REPARTO · no preparar', '{test}') as id`;
       [pedido] = await tx<{ id: string; name: string }[]>`select id, name from public.orders where id = ${o.id}`;
       pedidoEfectivo = process.argv.includes("--efectivo") ? o.id : null;
-      entrega = (await tx<{ id: string }[]>`select public.reparto_asignar(${o.id}, ${uno}) as id`)[0].id;
+      entrega = (await tx<{ id: string }[]>`select public.reparto_asignar(${o.id}, ${elegido}) as id`)[0].id;
+    }
+    const numero = opcion("--reasignar");
+    if (numero) {
+      const [o] = await tx<{ id: string; name: string }[]>`select id, name from public.orders where store_id = ${tienda} and number = ${Number(numero)}`;
+      if (!o) throw new Error(`No hay pedido ${numero} en pruebas-reparto.`);
+      pedido = o;
+      entrega = (await tx<{ id: string }[]>`select public.reparto_asignar(${o.id}, ${elegido}) as id`)[0].id;
     }
     return { tienda, nueva, claveNueva, pedido, entrega, uno, pedidoEfectivo };
   });
@@ -121,7 +131,8 @@ try {
   if (process.argv.includes("--estado")) {
     const filas = await sql<{ name: string; delivery_status: string | null; financial_status: string; entrega: string | null }[]>`
       select o.name, o.delivery_status, o.financial_status,
-             (select d.status from public.deliveries d where d.order_id = o.id order by d.assigned_at desc limit 1) as entrega
+             (select string_agg(d.status || ' (' || right(c.name, 1) || coalesce(', ' || d.collected_method, '') || coalesce(', ' || d.reject_reason, '') || coalesce(', ' || d.fail_reason, '') || ')', ' → ' order by d.assigned_at)
+                from public.deliveries d join public.couriers c on c.id = d.courier_id where d.order_id = o.id) as entrega
       from public.orders o where o.store_id = ${r.tienda} order by o.number desc limit 8`;
     for (const f of filas) console.log(`  ${f.name} · pedido: ${f.delivery_status ?? "recibido"} · pago: ${f.financial_status} · entrega: ${f.entrega ?? "sin repartidor"}`);
   }
