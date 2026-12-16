@@ -400,6 +400,32 @@ export function registrarHerramientas(s: McpServer, ctx: ContextoMcp) {
     ),
   );
 
+  s.registerTool(
+    "listar_repartidores",
+    { title: "Repartidores", description: "Repartidores de la tienda con su estado (activo o no), si ya han entrado en la app y cuántas entregas llevan en curso.", inputSchema: {}, annotations: LECTURA },
+    seguro(async () =>
+      comoClave(ctx, async (tx) => {
+        const filas = await tx<{ id: string; name: string; phone: string | null; email: string; active: boolean; vinculado: boolean; vehicle: string; en_curso: number }[]>`
+          select c.id, c.name, c.phone, c.email, c.active, c.clerk_user_id is not null as vinculado, c.vehicle,
+            (select count(*)::int from public.deliveries d where d.courier_id = c.id and d.status in ('asignada', 'aceptada', 'en_camino', 'en_destino')) as en_curso
+          from public.couriers c where c.store_id = ${t} order by c.active desc, c.name`;
+        return ok({ repartidores: filas.map((r) => ({ id: r.id, nombre: r.name, telefono: r.phone, email: r.email, activo: r.active, ha_entrado_en_la_app: r.vinculado, vehiculo: r.vehicle, entregas_en_curso: r.en_curso })) });
+      }),
+    ),
+  );
+
+  s.registerTool(
+    "ver_entregas_en_curso",
+    { title: "Entregas en curso", description: "Pedidos con repartidor asignado que aún no se han entregado: estado de la entrega (asignada, aceptada, en_camino, en_destino), repartidor y horas de cada paso.", inputSchema: {}, annotations: LECTURA },
+    seguro(async () =>
+      comoClave(ctx, async (tx) => {
+        const filas = await tx<{ delivery_id: string; status: string; order_name: string; courier_name: string; assigned_at: Date; accepted_at: Date | null; started_at: Date | null; arrived_at: Date | null }[]>`
+          select * from public.reparto_en_curso(${t})`;
+        return ok({ entregas: filas.map((r) => ({ pedido: r.order_name, repartidor: r.courier_name, estado: r.status, asignada: r.assigned_at, aceptada: r.accepted_at, en_camino: r.started_at, en_destino: r.arrived_at })) });
+      }),
+    ),
+  );
+
   if (!ctx.alcances.includes("mcp:write")) return;
 
   // ---------------------------------------------------------------- Escritura
@@ -701,6 +727,74 @@ export function registrarHerramientas(s: McpServer, ctx: ContextoMcp) {
         if (pendiente) return pendiente;
         await tx`select public.marcar_pedido_pagado(${id})`;
         await registrar(tx, ctx, "marcar_pedido_pagado", "order", id, { importe: o.total - o.recibido });
+        programarEntregaWebhooks();
+        return ok({ hecho: true, pedido: o.name });
+      }),
+    ),
+  );
+
+  /** Un repartidor por id o por nombre (sin distinguir mayúsculas). Varios con el mismo nombre → hay que dar el id. */
+  async function idRepartidor(tx: Tx, repartidor: string): Promise<{ id: string; name: string } | string> {
+    const limpio = repartidor.trim();
+    const filas = z.uuid().safeParse(limpio).success
+      ? await tx<{ id: string; name: string }[]>`select id, name from public.couriers where id = ${limpio} and store_id = ${t}`
+      : await tx<{ id: string; name: string }[]>`select id, name from public.couriers where store_id = ${t} and active and lower(name) like ${"%" + limpio.toLowerCase().replace(/[%_\\]/g, "") + "%"} limit 3`;
+    if (filas.length === 0) return "No hay ningún repartidor activo con ese nombre o id. Usa listar_repartidores.";
+    if (filas.length > 1) return `Hay varios repartidores que coinciden (${filas.map((f) => f.name).join(", ")}). Indica el id.`;
+    return filas[0];
+  }
+
+  s.registerTool(
+    "asignar_repartidor",
+    {
+      title: "Asignar un repartidor a un pedido",
+      description: "Asigna (o cambia) el repartidor de un pedido a domicilio. Le llega el aviso a su app. Si el pedido ya tenía otro repartidor, su entrega se cancela. Delicado: pide confirmación.",
+      inputSchema: { pedido: z.string().min(1).max(60).describe("Id, nombre (#1001) o número."), repartidor: z.string().min(1).max(120).describe("Nombre o id del repartidor."), confirmacion },
+      annotations: DELICADA,
+    },
+    seguro(async (a) =>
+      comoClave(ctx, async (tx) => {
+        const id = await idPedido(tx, t, a.pedido);
+        if (!id) return fallo("No hay ningún pedido con ese id o número.");
+        const r = await idRepartidor(tx, a.repartidor);
+        if (typeof r === "string") return fallo(r);
+        const [o] = await tx<{ name: string; actual: string | null }[]>`
+          select o.name, (select c.name from public.deliveries d join public.couriers c on c.id = d.courier_id
+            where d.order_id = o.id and d.status in ('asignada', 'aceptada', 'en_camino', 'en_destino')) as actual
+          from public.orders o where o.id = ${id}`;
+        if (o.actual === r.name) return ok({ hecho: false, motivo: `${o.name} ya lo lleva ${r.name}.` });
+        const pendiente = pideConfirmacion("asignar_repartidor", a,
+          o.actual ? `Cambiar el repartidor del pedido ${o.name}: de ${o.actual} a ${r.name}. A ${o.actual} se le quita de su app.` : `Asignar el pedido ${o.name} a ${r.name}. Le llega el aviso a su app.`);
+        if (pendiente) return pendiente;
+        await tx`select public.reparto_asignar(${id}, ${r.id})`;
+        await registrar(tx, ctx, "asignar_repartidor", "order", id, { repartidor: r.name });
+        programarEntregaWebhooks();
+        return ok({ hecho: true, pedido: o.name, repartidor: r.name });
+      }),
+    ),
+  );
+
+  s.registerTool(
+    "desasignar_repartidor",
+    {
+      title: "Quitar el repartidor de un pedido",
+      description: "Quita el repartidor de un pedido: su entrega se cancela y el pedido queda sin repartidor. El paso de entrega del pedido no cambia. Delicado: pide confirmación.",
+      inputSchema: { pedido: z.string().min(1).max(60).describe("Id, nombre (#1001) o número."), confirmacion },
+      annotations: DELICADA,
+    },
+    seguro(async (a) =>
+      comoClave(ctx, async (tx) => {
+        const id = await idPedido(tx, t, a.pedido);
+        if (!id) return fallo("No hay ningún pedido con ese id o número.");
+        const [o] = await tx<{ name: string; actual: string | null }[]>`
+          select o.name, (select c.name from public.deliveries d join public.couriers c on c.id = d.courier_id
+            where d.order_id = o.id and d.status in ('asignada', 'aceptada', 'en_camino', 'en_destino')) as actual
+          from public.orders o where o.id = ${id}`;
+        if (!o.actual) return ok({ hecho: false, motivo: `${o.name} no tiene repartidor.` });
+        const pendiente = pideConfirmacion("desasignar_repartidor", a, `Quitar a ${o.actual} del pedido ${o.name}. El pedido queda sin repartidor.`);
+        if (pendiente) return pendiente;
+        await tx`select public.reparto_desasignar(${id})`;
+        await registrar(tx, ctx, "desasignar_repartidor", "order", id, { repartidor: o.actual });
         programarEntregaWebhooks();
         return ok({ hecho: true, pedido: o.name });
       }),

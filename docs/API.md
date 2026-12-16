@@ -243,3 +243,74 @@ Se configuran en **Configuración › Webhooks**: URL y temas. El secreto de fir
 
 Para la página «Tu pedido» de la tienda. `delivery_status`: `null` (recibido), `preparing`, `ready`, `on_the_way` o `delivered`; `delivery_times` trae la hora de cada paso. Lo cambia la tienda desde el detalle del pedido (tarjeta **Entrega** o **Recogida**: un botón para el paso siguiente y otro para deshacer el último; función `public.cambiar_estado_entrega`). «Listo», «En camino» y «Entregado» preparan antes los artículos pendientes, y «Marcar como preparado» deja el pedido en «Listo». Un pedido sin dirección o con una tarifa cuyo nombre contiene «recog» se trata como recogida (sin «En camino»). No devuelve el email ni notas internas, comentarios o etiquetas. La tienda decide a quién enseñárselo: el id del pedido no debe bastar (Banana's firma el enlace).
 
+## Reparto (`/api/v1/reparto`)
+
+API de la app de repartidores. No es de la tienda online: vive fuera de `/api/storefront/v1` y tiene su propia clave.
+
+### Quién llama
+
+Cada petición lleva **dos** credenciales:
+
+| Cabecera | Qué es | Para qué |
+|---|---|---|
+| `Authorization: Bearer kp_srv_…` | Clave del tipo **App de reparto** (Configuración › Claves de API). Solo tiene el alcance `reparto` | Dice de qué tienda es la app. Va en el servidor de la app, nunca en el navegador |
+| `X-Courier-Token: <JWT>` | Token de sesión de Clerk del repartidor | Dice quién es. Konpify lo comprueba él mismo con el JWKS de la instancia de Clerk de la app |
+
+Konpify valida del token la firma RS256, el emisor (`iss`), la caducidad (`exp`, `nbf`) y, si viene, el origen (`azp`). Emisor, URL del JWKS y orígenes autorizados se guardan por tienda en `store_delivery_settings` (`public.guardar_ajustes_reparto`). El JWKS se guarda en memoria una hora.
+
+La plantilla del token de sesión de Clerk tiene que incluir `email` y `email_verified`: con eso se vincula la cuenta la primera vez. El email nunca se lee del cuerpo.
+
+### Endpoints
+
+| Método y ruta | Qué hace |
+|---|---|
+| `POST /vincular` | Primera entrada: si el email verificado coincide con un repartidor activo, guarda su cuenta. Devuelve lo mismo que `/yo` |
+| `GET /yo` | `{ courier, store: { name, currency, timezone, ready_on, start } }` |
+| `GET /entregas?estado=activas\|hoy` | `{ deliveries: [...] }`. `activas` = por aceptar o en marcha; `hoy` añade las cerradas hoy |
+| `GET /entregas/{id}` | `{ delivery }` |
+| `POST /entregas/{id}/aceptar` | `asignada` → `aceptada`. El pedido pasa a **Listo** (salvo ajuste «al recoger») y entra en la ruta abierta |
+| `POST /entregas/{id}/recoger` | «Lo tengo en mano». Con el ajuste «al recoger», es lo que pasa el pedido a **Listo** |
+| `POST /entregas/{id}/rechazar` | Cuerpo `{ motivo }`. Solo antes de salir. El pedido queda sin repartidor y salta un suceso crítico |
+| `POST /entregas/{id}/llegar` | `en_camino` → `en_destino` |
+| `POST /entregas/{id}/cobrar` | Cuerpo `{ metodo: "efectivo" \| "datafono", importe_cents? }`. Registra un cobro ya hecho en mano: el pedido queda **pagado**. El importe, si se manda, tiene que ser el total |
+| `POST /entregas/{id}/entregar` | → `entregada`; el pedido pasa a **Entregado** |
+| `POST /entregas/{id}/fallar` | Cuerpo `{ motivo }`. «No entregado»: el pedido sigue **En camino** y salta un suceso crítico |
+| `GET /ruta` | `{ route }`: la ruta abierta con sus paradas pendientes en orden, o `null` |
+| `PUT /ruta/orden` | Cuerpo `{ route_id, delivery_ids }` con **todas** las paradas pendientes en el orden nuevo |
+| `POST /ruta/iniciar` | Cuerpo `{ route_id }`. Todas las aceptadas pasan a `en_camino` y sus pedidos a **En camino**. Se puede repetir si entran pedidos nuevos |
+
+Todo lo que escribe (salvo `/vincular`) exige **`Idempotency-Key`**: la misma clave del mismo repartidor devuelve la respuesta guardada sin repetir nada.
+
+### Qué datos salen y cuándo
+
+Antes de aceptar, una entrega solo lleva: `id`, `status`, `order` (nombre y número), `area` (`zip`, `city`), `items_count`, `total_cents`, `payment` (si está pagado, cuánto hay que cobrar, «paga con» y cambio) y `times`.
+
+Con la entrega **aceptada, en camino o en destino** (y hasta **2 horas** después de entregada o fallida) se añaden `customer` (`name`, `phone`), `address`, `note`, `custom_attributes` y `line_items`. El campo `details_visible` dice en cuál de los dos casos está. La regla está en `privado.reparto_entrega_json` y tiene su prueba.
+
+### Errores
+
+| Estado | `codigo` | Cuándo |
+|---|---|---|
+| 401 | `clave_requerida`, `clave_no_valida` | Falta la clave de la app o no vale |
+| 401 | `sesion_requerida`, `sesion_no_valida` | Falta el token del repartidor, está caducado, mal firmado o es de otra app |
+| 403 | `sin_permiso` | La clave no tiene el alcance `reparto` |
+| 403 | `no_eres_repartidor` | La cuenta no es un repartidor activo de la tienda |
+| 403 | `no_es_tu_entrega` | La entrega o la ruta es de otro repartidor |
+| 409 | `transicion_no_valida` | Ese paso no toca ahora (entregar sin haber salido, aceptar una cancelada…) |
+| 422 | `cobro_pendiente` | Entregar un pedido pendiente de pago sin registrar el cobro |
+| 422 | `datos_no_validos`, `idempotencia_reutilizada` | Cuerpo incorrecto, o la misma `Idempotency-Key` para otra acción |
+| 400 | `idempotencia_requerida` | Falta `Idempotency-Key` |
+| 503 | `reparto_sin_configurar`, `clerk_no_disponible` | La tienda no tiene los datos de Clerk, o no se pudo leer el JWKS |
+
+### Webhooks
+
+Tres temas nuevos, con la firma de siempre: `deliveries/assigned`, `deliveries/unassigned` y `deliveries/updated`. Carga mínima, sin datos del cliente: `{ id, courier_id, status, topic, store_id, occurred_at }`. La app recibe el aviso y vuelve a pedir la entrega.
+
+### Probarlo en local
+
+```bash
+node scripts/reparto/recorrido-local.mts --preparar   # una vez
+node scripts/reparto/recorrido-local.mts              # con pnpm dev --port 3080 encendido
+```
+
+Crea la tienda `pruebas-reparto`, dos repartidores y tres pedidos, y recorre toda la API (41 comprobaciones). Los tokens los firma una clave de prueba guardada en `~/.config/konpify/`; Konpify acepta su parte pública (`KONPIFY_REPARTO_JWKS_PRUEBA`) solo fuera de producción.

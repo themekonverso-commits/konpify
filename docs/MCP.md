@@ -57,6 +57,10 @@ Importes en céntimos (`*_cents`). Las fechas `desde`/`hasta` van en la zona hor
 | `cambiar_estado_producto` | escritura · **confirmación** | Activo, borrador, oculto o archivado |
 | `comentar_pedido` | escritura | Comentario interno en la cronología del pedido |
 | `marcar_pedido_pagado` | escritura · **confirmación** | Registra un cobro manual |
+| `listar_repartidores` | lectura | Repartidores con su estado, si ya han entrado en la app y sus entregas en curso |
+| `ver_entregas_en_curso` | lectura | Pedidos con repartidor que aún no se han entregado: estado, repartidor y horas |
+| `asignar_repartidor` | escritura · **confirmación** | Asigna o cambia el repartidor de un pedido a domicilio (por nombre o id). Le llega el aviso a su app |
+| `desasignar_repartidor` | escritura · **confirmación** | Quita el repartidor de un pedido; el paso de entrega no cambia |
 
 ### `subir_imagen`
 

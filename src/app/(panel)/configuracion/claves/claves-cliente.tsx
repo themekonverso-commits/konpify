@@ -122,6 +122,7 @@ function FormClave({ alCerrar }: { alCerrar: () => void }) {
           { v: "read", t: "Lectura", d: "Catálogo y metacampos publicados. En el servidor de tu tienda." },
           { v: "public", t: "Visitas", d: "Solo cuenta visitas para la Vista en tiempo real. Puede ir en el código de tu web; solo funciona desde tus orígenes permitidos." },
           { v: "server", t: "Servidor", d: "Crear checkouts y pedidos contra entrega, y leer pedidos. Solo en el servidor de la tienda." },
+          { v: "server_reparto", t: "App de reparto", d: "Solo para la app de repartidores: ver y avanzar las entregas de cada repartidor. No crea pedidos ni cobra." },
           { v: "mcp_read", t: "Asistente · solo consultar", d: "Claude (MCP) puede ver productos, pedidos, clientes, descuentos y ventas. No cambia nada." },
           { v: "mcp_write", t: "Asistente · consultar y actuar", d: "Además puede crear descuentos, ajustar existencias o anotar pedidos. Lo delicado pide tu confirmación." },
         ].map((o) => (

@@ -16,6 +16,9 @@ export const TEMAS_WEBHOOK = [
   "orders/paid",
   "orders/fulfilled",
   "orders/cancelled",
+  "deliveries/assigned",
+  "deliveries/unassigned",
+  "deliveries/updated",
 ] as const;
 
 export type TemaWebhook = (typeof TEMAS_WEBHOOK)[number];
