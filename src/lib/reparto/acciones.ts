@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { comoUsuario, mensajeDeError } from "@/lib/db/sesion";
+import { aCentimos } from "@/lib/catalogo/formato";
 import { tiendaActiva } from "@/lib/tiendas";
 import { programarEntregaWebhooks } from "@/lib/webhooks/entregar";
 
@@ -97,6 +98,22 @@ export async function guardarAjustesReparto(_prev: Estado, form: FormData): Prom
     (tx) => tx`select public.guardar_ajustes_reparto(${tienda.id}, ${a.listo}, ${a.emisor}, ${a.jwks}, ${a.partes}::text[], ${a.salida}, ${a.lat}, ${a.lng})`,
     "No se pudieron guardar los ajustes.",
   );
+}
+
+/** Lo que cobra el repartidor por cada entrega hecha (se copia en la entrega al entregarla). */
+export async function guardarPagoRepartidor(_prev: Estado, form: FormData): Promise<Estado> {
+  const tienda = await tiendaActiva();
+  if (!tienda) return { error: "Primero crea una tienda." };
+  if (tienda.role !== "owner") return { error: "Solo el dueño cambia el pago a los repartidores." };
+  const cents = aCentimos(String(form.get("pago") ?? "").trim() || "0");
+  if (cents === null || cents < 0 || cents > 100000) return { error: "Escribe un importe entre 0 y 1.000 € (por ejemplo, 2,99)." };
+  try {
+    await comoUsuario((tx) => tx`select public.guardar_pago_repartidor(${tienda.id}, ${cents})`);
+  } catch (error) {
+    return { error: mensajeDeError(error, "No se pudo guardar el pago.") };
+  }
+  refresh();
+  return { ok: true };
 }
 
 export async function asignarRepartidor(pedido: string, repartidor: string): Promise<Estado> {

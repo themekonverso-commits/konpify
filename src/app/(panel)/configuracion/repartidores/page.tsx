@@ -4,9 +4,10 @@ import { Pagina } from "@/components/panel/pagina";
 import { Pastilla } from "@/components/panel/pastilla";
 import { SinTienda } from "@/components/panel/sin-tienda";
 import { comoUsuario } from "@/lib/db/sesion";
+import { centimosATexto, formatoDinero } from "@/lib/catalogo/formato";
 import { VEHICULOS } from "@/lib/reparto/estados";
 import { tiendaActiva } from "@/lib/tiendas";
-import { BotonActivar, FormAjustes, FormRepartidor } from "./repartidores-cliente";
+import { BotonActivar, FormAjustes, FormPago, FormRepartidor } from "./repartidores-cliente";
 
 export const metadata: Metadata = { title: "Repartidores" };
 
@@ -20,8 +21,8 @@ export default function Repartidores() {
   );
 }
 
-type Repartidor = { id: string; name: string; phone: string | null; email: string; vehicle: string; active: boolean; vinculado: boolean; en_curso: number; entregadas: number };
-type Ajustes = { ready_on: string; clerk_issuer: string | null; clerk_jwks_url: string | null; clerk_authorized_parties: string[]; start_label: string | null; start_lat: number | null; start_lng: number | null };
+type Repartidor = { id: string; name: string; phone: string | null; email: string; vehicle: string; active: boolean; vinculado: boolean; en_curso: number; entregadas: number; ganado_30: number };
+type Ajustes = { ready_on: string; clerk_issuer: string | null; clerk_jwks_url: string | null; clerk_authorized_parties: string[]; start_label: string | null; start_lat: number | null; start_lng: number | null; courier_fee_cents: number };
 
 async function Contenido() {
   const tienda = await tiendaActiva();
@@ -31,10 +32,12 @@ async function Contenido() {
     repartidores: await tx<Repartidor[]>`
       select c.id, c.name, c.phone, c.email, c.vehicle, c.active, c.clerk_user_id is not null as vinculado,
         (select count(*)::int from public.deliveries d where d.courier_id = c.id and d.status in ('asignada', 'aceptada', 'en_camino', 'en_destino')) as en_curso,
-        (select count(*)::int from public.deliveries d where d.courier_id = c.id and d.status = 'entregada') as entregadas
+        (select count(*)::int from public.deliveries d where d.courier_id = c.id and d.status = 'entregada') as entregadas,
+        (select coalesce(sum(d.courier_fee_cents), 0)::int from public.deliveries d
+          where d.courier_id = c.id and d.status = 'entregada' and d.delivered_at > now() - interval '30 days') as ganado_30
       from public.couriers c where c.store_id = ${tienda.id} order by c.active desc, c.name`,
     ajustes: (await tx<Ajustes[]>`
-      select ready_on, clerk_issuer, clerk_jwks_url, clerk_authorized_parties, start_label, start_lat, start_lng
+      select ready_on, clerk_issuer, clerk_jwks_url, clerk_authorized_parties, start_label, start_lat, start_lng, courier_fee_cents
       from public.store_delivery_settings where store_id = ${tienda.id}`)[0],
   }));
 
@@ -64,7 +67,7 @@ async function Contenido() {
                       {[r.email, r.phone, VEHICULOS[r.vehicle] ?? r.vehicle].filter(Boolean).join(" · ")}
                     </p>
                     <p className="cifras mt-0.5 text-[12px] text-muted-foreground">
-                      {r.en_curso} en curso · {r.entregadas} {r.entregadas === 1 ? "entregada" : "entregadas"}
+                      {r.en_curso} en curso · {r.entregadas} {r.entregadas === 1 ? "entregada" : "entregadas"} · {formatoDinero(r.ganado_30, tienda.currency)} ganados en 30 días
                     </p>
                   </div>
                   <BotonActivar id={r.id} nombre={r.name} activo={r.active} enCurso={r.en_curso} />
@@ -78,6 +81,20 @@ async function Contenido() {
           <p className="mb-3 text-sm font-medium">Añadir repartidor</p>
           <FormRepartidor />
         </div>
+      </section>
+
+      <section className="overflow-hidden rounded-xl border bg-card shadow-xs">
+        <header className="border-b px-5 py-3.5">
+          <h2 className="text-sm font-semibold">Pago a los repartidores</h2>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">Lo que gana cada repartidor por pedido entregado. Lo ve en su app, en «Ganancias».</p>
+        </header>
+        {esDueno ? (
+          <FormPago pago={centimosATexto(ajustes?.courier_fee_cents ?? 0)} />
+        ) : (
+          <p className="px-5 py-6 text-sm text-muted-foreground">
+            {formatoDinero(ajustes?.courier_fee_cents ?? 0, tienda.currency)} por entrega. Solo el dueño de la tienda lo cambia.
+          </p>
+        )}
       </section>
 
       <section className="overflow-hidden rounded-xl border bg-card shadow-xs">

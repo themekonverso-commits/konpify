@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { activarRepartidor, guardarAjustesReparto, guardarRepartidor, type Estado } from "@/lib/reparto/acciones";
+import { activarRepartidor, guardarAjustesReparto, guardarPagoRepartidor, guardarRepartidor, type Estado } from "@/lib/reparto/acciones";
 import { VEHICULOS } from "@/lib/reparto/estados";
 
 const claseInput = "h-9 bg-white text-base md:text-sm";
@@ -113,6 +113,32 @@ export function BotonActivar({ id, nombre, activo, enCurso }: { id: string; nomb
 }
 
 type Ajustes = { listo: string; emisor: string; jwks: string; partes: string; salida: string; lat: string; lng: string };
+
+/** Pago al repartidor por cada entrega hecha. */
+export function FormPago({ pago }: { pago: string }) {
+  const [estado, enviar, enviando] = useActionState<Estado, FormData>(async (prev, form) => {
+    const r = await guardarPagoRepartidor(prev, form);
+    if (r.ok) toast.success("Pago por entrega guardado");
+    return r;
+  }, {});
+  return (
+    <form action={enviar} className="grid gap-3 px-5 py-4">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="grid gap-1.5">
+          <Label htmlFor="p-pago">Pago por entrega (€)</Label>
+          <Input id="p-pago" name="pago" inputMode="decimal" defaultValue={pago} placeholder="2,99" className={`${claseInput} cifras w-32`} />
+        </div>
+        <Button type="submit" disabled={enviando}>
+          {enviando ? "Guardando…" : "Guardar pago"}
+        </Button>
+      </div>
+      <p className="text-[12px] text-muted-foreground">
+        Lo que gana el repartidor por cada pedido entregado. Se guarda en cada entrega al hacerla: si lo cambias, lo ya ganado no cambia. Un «No entregado» no se paga. No afecta a lo que paga el cliente por el envío.
+      </p>
+      <Error estado={estado} />
+    </form>
+  );
+}
 
 export function FormAjustes({ ajustes }: { ajustes: Ajustes }) {
   const [estado, enviar, enviando] = useActionState<Estado, FormData>(async (prev, form) => {

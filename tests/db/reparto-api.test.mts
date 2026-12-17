@@ -145,3 +145,45 @@ test("«yo» devuelve el repartidor y los ajustes; el panel ve las entregas en c
   const eva = await crearUsuario(e.db, "eva@ejemplo.test");
   assert.match(await falla(comoUsuario(e.db, eva, (tx) => tx.query("select * from public.reparto_en_curso($1)", [e.tienda]))), /no encontrada/i);
 });
+
+test("ganancias: cada entrega hecha guarda el pago vigente; cambiarlo no toca lo ganado; «No entregado» no se paga", async () => {
+  const e = await escenario();
+  const ruta = async (r: string) => (await e.db.query<{ j: J }>("select privado.reparto_ruta($1, $2) as j", [e.tienda, r])).rows[0].j;
+  const ganancias = async (r: string) =>
+    (await e.db.query<{ g: J }>("select privado.reparto_ganancias($1, $2, now() - interval '30 days') as g", [e.tienda, r])).rows[0].g;
+  const pago = (cents: number) => comoUsuario(e.db, e.ana, (tx) => tx.query("select public.guardar_pago_repartidor($1, $2)", [e.tienda, cents]));
+  const hasta = async (accion: "entregar" | "fallar") => {
+    const d = await asignar(e, await pedidoEnEfectivo(e), e.paco);
+    await e.db.query("select privado.reparto_aceptar($1, $2, $3)", [e.tienda, e.paco, d]);
+    await e.db.query("select privado.reparto_iniciar_ruta($1, $2, $3)", [e.tienda, e.paco, (await ruta(e.paco)).id]);
+    if (accion === "entregar") {
+      await e.db.query("select privado.reparto_cobrar($1, $2, $3, 'efectivo', null)", [e.tienda, e.paco, d]);
+      await e.db.query("select privado.reparto_entregar($1, $2, $3)", [e.tienda, e.paco, d]);
+    } else await e.db.query("select privado.reparto_fallar($1, $2, $3, 'Ausente')", [e.tienda, e.paco, d]);
+    return d;
+  };
+
+  // Sin pago fijado, una entrega gana 0.
+  await hasta("entregar");
+  await pago(299);
+  const d2 = await hasta("entregar");
+  await hasta("fallar");
+  await pago(350);
+  await hasta("entregar");
+
+  const g = await ganancias(e.paco);
+  assert.equal(g.fee_cents, 350);
+  assert.equal(g.currency, "EUR");
+  assert.deepEqual(g.deliveries.map((x: J) => x.fee_cents).sort(), [0, 299, 350]);
+  assert.equal(g.deliveries.find((x: J) => x.id === d2).fee_cents, 299);
+  // Sin datos del cliente: solo pedido, zona, hora e importe.
+  for (const x of g.deliveries) assert.deepEqual(Object.keys(x).sort(), ["area", "delivered_at", "fee_cents", "id", "order"]);
+  assert.deepEqual(g.deliveries[0].area, { zip: "41003", city: "Sevilla" });
+  // Marta no ve lo de Paco.
+  assert.deepEqual((await ganancias(e.marta)).deliveries, []);
+
+  // Solo el dueño fija el pago, y dentro de los límites.
+  const otro = await crearUsuario(e.db, "otro@ejemplo.test");
+  assert.match(await falla(comoUsuario(e.db, otro, (tx) => tx.query("select public.guardar_pago_repartidor($1, 100)", [e.tienda]))), /dueño/);
+  assert.match(await falla(pago(-1)), /entre 0 y 1.000/);
+});
