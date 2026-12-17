@@ -75,6 +75,9 @@ try {
       await tx`select public.guardar_ajustes_reparto(${tienda}, 'aceptar', ${emisor}, ${`${emisor}/.well-known/jwks.json`}, ${origenes}::text[], 'Local de pruebas · San Pablo', 37.3989, -5.9585)`;
     }
 
+    // Pago al repartidor por entrega, como en banana's (para probar «Ganancias»).
+    await tx`select public.guardar_pago_repartidor(${tienda}, 299)`;
+
     let claveNueva = false;
     const [k] = await tx<{ id: string }[]>`select id from public.api_keys where store_id = ${tienda} and name = 'App de reparto (pruebas)' and revoked_at is null`;
     if (!k || !existsSync(ARCHIVO_CLAVE)) {

@@ -24,6 +24,8 @@ const REPARTO = {
       { nombre: "Daniel", email: "apontecortesdaniel@gmail.com", telefono: "+34664764294", vehiculo: "moto" },
     ],
     listoAl: "aceptar",
+    // Lo que gana el repartidor por cada pedido entregado (céntimos).
+    pagoEntregaCents: 299,
     // Portal exacto según CartoCiudad (IGN). No se enseña al cliente.
     salida: { texto: "Calle Relampaguito 8 · banana's", lat: 37.398943, lng: -5.960995 },
     clerk: "https://informed-stud-809.clerk.accounts.dev",
@@ -73,6 +75,8 @@ try {
 
       await tx`select public.guardar_ajustes_reparto(${t.id}, ${conf.listoAl}, ${conf.clerk}, ${`${conf.clerk}/.well-known/jwks.json`},
         ${[...conf.origenes]}::text[], ${conf.salida.texto}, ${conf.salida.lat}, ${conf.salida.lng})`;
+      await tx`select public.guardar_pago_repartidor(${t.id}, ${conf.pagoEntregaCents})`;
+      hecho.push(`pago por entrega: ${(conf.pagoEntregaCents / 100).toFixed(2).replace(".", ",")} €`);
       hecho.push(`ajustes: listo al ${conf.listoAl} · salida «${conf.salida.texto}» · Clerk ${conf.clerk} · orígenes ${conf.origenes.join(", ")}`);
 
       const [k] = await tx<{ id: string }[]>`select id from public.api_keys where store_id = ${t.id} and name = 'App de reparto' and revoked_at is null`;
