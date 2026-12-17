@@ -24,8 +24,8 @@ const REPARTO = {
       { nombre: "Daniel", email: "apontecortesdaniel@gmail.com", telefono: "+34664764294", vehiculo: "moto" },
     ],
     listoAl: "aceptar",
-    // Punto de salida aproximado (barrio de San Pablo). Se corrige en Configuración › Repartidores.
-    salida: { texto: "Local de banana's · San Pablo", lat: 37.3989, lng: -5.9585 },
+    // Portal exacto según CartoCiudad (IGN). No se enseña al cliente.
+    salida: { texto: "Calle Relampaguito 8 · banana's", lat: 37.398943, lng: -5.960995 },
     clerk: "https://informed-stud-809.clerk.accounts.dev",
     origenes: ["https://bananas-reparto.vercel.app"],
   },
