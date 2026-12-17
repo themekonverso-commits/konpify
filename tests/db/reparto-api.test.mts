@@ -21,6 +21,8 @@ async function escenario() {
     const r2 = await tx.query<{ id: string }>("select public.guardar_repartidor($1, null, 'Marta', null, 'marta@ejemplo.test', 'moto', true) as id", [tienda]);
     return { variante: v.rows[0].id, domicilio: dom.rows[0].id, paco: r1.rows[0].id, marta: r2.rows[0].id };
   });
+  // Los dos repartidores se conectan en la app: solo a los conectados se les asignan pedidos.
+  for (const id of [datos.paco, datos.marta]) await db.query("select privado.reparto_conectar($1, $2, true)", [tienda, id]);
   return { db, ana, tienda, ...datos };
 }
 type E = Awaited<ReturnType<typeof escenario>>;

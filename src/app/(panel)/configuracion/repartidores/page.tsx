@@ -21,7 +21,7 @@ export default function Repartidores() {
   );
 }
 
-type Repartidor = { id: string; name: string; phone: string | null; email: string; vehicle: string; active: boolean; vinculado: boolean; en_curso: number; entregadas: number; ganado_30: number };
+type Repartidor = { id: string; name: string; phone: string | null; email: string; vehicle: string; active: boolean; online: boolean; vinculado: boolean; en_curso: number; entregadas: number; ganado_30: number };
 type Ajustes = { ready_on: string; clerk_issuer: string | null; clerk_jwks_url: string | null; clerk_authorized_parties: string[]; start_label: string | null; start_lat: number | null; start_lng: number | null; courier_fee_cents: number };
 
 async function Contenido() {
@@ -30,7 +30,7 @@ async function Contenido() {
   const esDueno = tienda.role === "owner";
   const { repartidores, ajustes } = await comoUsuario(async (tx) => ({
     repartidores: await tx<Repartidor[]>`
-      select c.id, c.name, c.phone, c.email, c.vehicle, c.active, c.clerk_user_id is not null as vinculado,
+      select c.id, c.name, c.phone, c.email, c.vehicle, c.active, c.online, c.clerk_user_id is not null as vinculado,
         (select count(*)::int from public.deliveries d where d.courier_id = c.id and d.status in ('asignada', 'aceptada', 'en_camino', 'en_destino')) as en_curso,
         (select count(*)::int from public.deliveries d where d.courier_id = c.id and d.status = 'entregada') as entregadas,
         (select coalesce(sum(d.courier_fee_cents), 0)::int from public.deliveries d
@@ -62,6 +62,7 @@ async function Contenido() {
                       <span className={r.active ? "" : "text-muted-foreground line-through"}>{r.name}</span>
                       {!r.active && <Pastilla>Desactivado</Pastilla>}
                       {r.active && !r.vinculado && <Pastilla tono="atencion">Aún no ha entrado en la app</Pastilla>}
+                      {r.active && r.vinculado && <Pastilla tono={r.online ? "hecho" : "neutro"}>{r.online ? "Conectado" : "Desconectado"}</Pastilla>}
                     </p>
                     <p className="mt-0.5 break-all text-[13px] text-muted-foreground">
                       {[r.email, r.phone, VEHICULOS[r.vehicle] ?? r.vehicle].filter(Boolean).join(" · ")}

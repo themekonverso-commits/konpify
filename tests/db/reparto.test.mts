@@ -21,6 +21,8 @@ async function escenario() {
     const r2 = await tx.query<{ id: string }>("select public.guardar_repartidor($1, null, 'Marta', null, 'marta@ejemplo.test', 'moto', true) as id", [tienda]);
     return { variante: v.rows[0].id, cliente: c.rows[0].id, domicilio: dom.rows[0].id, recogida: rec.rows[0].id, paco: r1.rows[0].id, marta: r2.rows[0].id };
   });
+  // Los dos repartidores se conectan en la app: solo a los conectados se les asignan pedidos.
+  for (const id of [datos.paco, datos.marta]) await db.query("select privado.reparto_conectar($1, $2, true)", [tienda, id]);
   return { db, ana, tienda, ...datos };
 }
 type E = Awaited<ReturnType<typeof escenario>>;
@@ -386,4 +388,17 @@ test("avisos a la app (webhooks) y borrado de pedidos", async () => {
   // eliminar el pedido se lleva sus entregas
   await comoUsuario(e.db, e.ana, (tx) => tx.query("select public.eliminar_pedidos($1, $2)", [e.tienda, [p]]));
   assert.equal((await e.db.query("select 1 from public.deliveries where order_id = $1", [p])).rows.length, 0);
+});
+
+test("solo se asignan pedidos a repartidores conectados", async () => {
+  const e = await escenario();
+  assert.equal((await e.db.query<{ online: boolean }>("select privado.reparto_conectar($1, $2, false) as online", [e.tienda, e.paco])).rows[0].online, false);
+  assert.match(await falla(asignar(e, await crearPedido(e, true), e.paco)), /desconectado/);
+  const yo = (await e.db.query<{ yo: { courier: { online: boolean } } }>("select privado.reparto_yo($1, $2) as yo", [e.tienda, e.paco])).rows[0].yo;
+  assert.equal(yo.courier.online, false);
+  await e.db.query("select privado.reparto_conectar($1, $2, true)", [e.tienda, e.paco]);
+  assert.ok(await asignar(e, await crearPedido(e, true), e.paco));
+  // un repartidor desactivado no puede conectarse
+  await comoUsuario(e.db, e.ana, (tx) => tx.query("select public.guardar_repartidor($1, $2, 'Marta', null, 'marta@ejemplo.test', 'moto', false)", [e.tienda, e.marta]));
+  assert.match(await falla(e.db.query("select privado.reparto_conectar($1, $2, true)", [e.tienda, e.marta])), /no encontrado/);
 });

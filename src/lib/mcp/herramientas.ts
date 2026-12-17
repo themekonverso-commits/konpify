@@ -402,14 +402,14 @@ export function registrarHerramientas(s: McpServer, ctx: ContextoMcp) {
 
   s.registerTool(
     "listar_repartidores",
-    { title: "Repartidores", description: "Repartidores de la tienda con su estado (activo o no), si ya han entrado en la app y cuántas entregas llevan en curso.", inputSchema: {}, annotations: LECTURA },
+    { title: "Repartidores", description: "Repartidores de la tienda con su estado (activo o no), si están conectados en la app (solo a los conectados se les puede asignar un pedido), si ya han entrado en la app y cuántas entregas llevan en curso.", inputSchema: {}, annotations: LECTURA },
     seguro(async () =>
       comoClave(ctx, async (tx) => {
-        const filas = await tx<{ id: string; name: string; phone: string | null; email: string; active: boolean; vinculado: boolean; vehicle: string; en_curso: number }[]>`
-          select c.id, c.name, c.phone, c.email, c.active, c.clerk_user_id is not null as vinculado, c.vehicle,
+        const filas = await tx<{ id: string; name: string; phone: string | null; email: string; active: boolean; online: boolean; vinculado: boolean; vehicle: string; en_curso: number }[]>`
+          select c.id, c.name, c.phone, c.email, c.active, c.online, c.clerk_user_id is not null as vinculado, c.vehicle,
             (select count(*)::int from public.deliveries d where d.courier_id = c.id and d.status in ('asignada', 'aceptada', 'en_camino', 'en_destino')) as en_curso
           from public.couriers c where c.store_id = ${t} order by c.active desc, c.name`;
-        return ok({ repartidores: filas.map((r) => ({ id: r.id, nombre: r.name, telefono: r.phone, email: r.email, activo: r.active, ha_entrado_en_la_app: r.vinculado, vehiculo: r.vehicle, entregas_en_curso: r.en_curso })) });
+        return ok({ repartidores: filas.map((r) => ({ id: r.id, nombre: r.name, telefono: r.phone, email: r.email, activo: r.active, conectado: r.online, ha_entrado_en_la_app: r.vinculado, vehiculo: r.vehicle, entregas_en_curso: r.en_curso })) });
       }),
     ),
   );

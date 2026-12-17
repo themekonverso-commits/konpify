@@ -111,7 +111,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       select e.id, e.kind, e.message, e.is_comment, e.author_type, e.author_id, e.created_at, e.critical
       from public.events e
       where e.subject_type = 'order' and e.subject_id = ${id} order by e.created_at desc, e.id desc limit 200`;
-    // Reparto: la última entrega del pedido (viva o no) y los repartidores a los que se puede asignar.
+    // Reparto: la última entrega del pedido (viva o no) y los repartidores a los que se puede asignar (activos y conectados en la app).
     const [entrega] = await tx<EntregaFila[]>`
       select d.status, d.courier_id, c.name as repartidor, c.phone, d.assigned_at, d.accepted_at, d.picked_up_at, d.started_at, d.arrived_at,
         d.delivered_at, d.failed_at, d.reject_reason, d.fail_reason, d.collected_method, d.collected_amount_cents
@@ -120,7 +120,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
     const repartidores = await tx<{ id: string; name: string; en_curso: number }[]>`
       select c.id, c.name,
         (select count(*)::int from public.deliveries d where d.courier_id = c.id and d.status in ('asignada', 'aceptada', 'en_camino', 'en_destino')) as en_curso
-      from public.couriers c where c.store_id = ${tienda.id} and c.active order by c.name`;
+      from public.couriers c where c.store_id = ${tienda.id} and c.active and c.online order by c.name`;
     return { o, lineas, envio, descuentos, preparaciones, eventos, entrega, repartidores, yo: usuario.id };
   });
   if (!datos) notFound();

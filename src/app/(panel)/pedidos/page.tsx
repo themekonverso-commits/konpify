@@ -74,8 +74,8 @@ async function Lista({ searchParams }: { searchParams: Params }) {
   // Filtro por repartidor: un id, o «sin» para los pedidos a domicilio por repartir que aún no tienen.
   const rp = typeof sp.repartidor === "string" && (sp.repartidor === "sin" || z.uuid().safeParse(sp.repartidor).success) ? sp.repartidor : "";
 
-  const repartidores = await comoUsuario((tx) => tx<{ id: string; name: string; active: boolean }[]>`
-    select id, name, active from public.couriers where store_id = ${tienda.id} order by active desc, name`);
+  const repartidores = await comoUsuario((tx) => tx<{ id: string; name: string; active: boolean; online: boolean }[]>`
+    select id, name, active, online from public.couriers where store_id = ${tienda.id} order by active desc, name`);
   const filas = await comoUsuario(
     (tx) => tx<Fila[]>`
       select o.id, o.name, o.processed_at, o.total_cents, o.financial_status, o.payment_method, o.fulfillment_status, o.cancelled_at, o.closed_at, o.source_name,
@@ -194,7 +194,7 @@ async function Lista({ searchParams }: { searchParams: Params }) {
         <TablaPedidos
           key={filas.map((f) => f.id).join()}
           esDueno={tienda.role === "owner"}
-          repartidores={repartidores.filter((r) => r.active).map((r) => ({ id: r.id, nombre: r.name }))}
+          repartidores={repartidores.filter((r) => r.active && r.online).map((r) => ({ id: r.id, nombre: r.name }))}
           filas={filas.map((o) => ({
             id: o.id,
             name: o.name,
